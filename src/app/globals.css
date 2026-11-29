@@ -1,31 +1,18 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+:root { --background: #f8fafc; --foreground: #0f172a; }
+@theme inline { --color-background: var(--background); --color-foreground: var(--foreground); --font-sans: var(--font-geist-sans); --font-mono: var(--font-geist-mono); }
+html, body { min-height: 100%; max-width: 100%; overflow-x: clip; }
+body { background: var(--background); color: var(--foreground); font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+img, video, canvas { max-width: 100%; }
+::selection { background: #dbeafe; color: #1e3a8a; }
+
+/* Refinamiento visual progresivo del panel existente. */
+@media (min-width: 768px) {
+  .admin-shell aside { border-color: #e2e8f0; }
+  .admin-shell aside nav a { border-radius: 9px; font-size: 13px; transition: background-color .15s ease, color .15s ease; }
+  .admin-shell aside nav a:hover { background: #f1f5f9; }
+  .admin-shell aside nav p { letter-spacing: .14em; }
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-body {
-  background: #ffffff;
-  color: #171717;
-  font-family: Arial, Helvetica, sans-serif;
-}
-
-/* Evita el scroll horizontal en celulares sin romper position: sticky
-   (overflow-x: clip no crea un contenedor de scroll como overflow: hidden). */
-html, body {
-  overflow-x: clip;
-  max-width: 100%;
-}
-
-/* Ningún medio se pasa del ancho de su contenedor. */
-img, video, canvas {
-  max-width: 100%;
-}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }

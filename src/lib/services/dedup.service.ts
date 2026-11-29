@@ -4,8 +4,9 @@ import { normalizarTelefonoAR } from "@/lib/telefono";
 
 // ─── Deduplicación de prospectos (versión batch) ─────────────────────────────
 // El mismo negocio puede entrar dos veces: una por OSM y otra por Google Places.
-// Fusionamos por (a) teléfono normalizado igual, o (b) nombre normalizado igual
-// y ubicación cercana (<200 m). Conservamos la fila más completa/avanzada.
+// Fusionamos por (a) teléfono normalizado + nombre normalizado iguales, o
+// (b) nombre normalizado igual y ubicación cercana (<200 m). Un teléfono
+// compartido por sucursales nunca alcanza por sí solo para fusionar.
 //
 // Diseñado para correr dentro del límite de 60 s de Vercel con 10k+ filas:
 // las decisiones se toman en memoria y la escritura va en TANDAS (un UPDATE
@@ -118,36 +119,61 @@ function resolverGrupo(grupo: Fila[]): { ganador: Fila; borrar: number[] } {
   return { ganador: g, borrar };
 }
 
-// Escribe todas las fusiones en tandas: un UPDATE masivo por lote + un DELETE por lote.
-async function aplicarFusiones(ganadores: Fila[], borrar: number[]): Promise<void> {
-  for (let i = 0; i < ganadores.length; i += CHUNK) {
-    const lote = ganadores.slice(i, i + CHUNK);
-    const values: string[] = [];
-    const params: any[] = [];
-    let j = 1;
-    for (const g of lote) {
-      values.push(`($${j++}::int,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text)`);
-      params.push(g.id, g.rubro, g.direccion, g.telefono, g.telefono_norm, g.website,
-        g.instagram, g.facebook, g.email, g.provincia, g.mensaje_abordaje);
+// Actualiza los ganadores, mueve TODO el historial de interacciones y recién
+// después elimina duplicados. Las tres operaciones son atómicas: un error
+// revierte la fusión completa y evita dejar historial huérfano.
+async function aplicarFusiones(
+  ganadores: Fila[],
+  borrar: number[],
+  relaciones: { origen: number; destino: number }[]
+): Promise<void> {
+  if (!borrar.length) return;
+  await (prisma as any).$transaction(async (tx: any) => {
+    for (let i = 0; i < ganadores.length; i += CHUNK) {
+      const lote = ganadores.slice(i, i + CHUNK);
+      const values: string[] = [];
+      const params: any[] = [];
+      let j = 1;
+      for (const g of lote) {
+        values.push(`($${j++}::int,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text,$${j++}::text)`);
+        params.push(g.id, g.rubro, g.direccion, g.telefono, g.telefono_norm, g.website,
+          g.instagram, g.facebook, g.email, g.provincia, g.mensaje_abordaje);
+      }
+      await tx.$executeRawUnsafe(
+        `UPDATE prospectos AS p SET
+           rubro = v.rubro, direccion = v.direccion, telefono = v.telefono,
+           telefono_norm = v.telefono_norm, website = v.website, instagram = v.instagram,
+           facebook = v.facebook, email = v.email, provincia = v.provincia,
+           mensaje_abordaje = v.mensaje_abordaje
+         FROM (VALUES ${values.join(",")}) AS v(id, rubro, direccion, telefono, telefono_norm, website, instagram, facebook, email, provincia, mensaje_abordaje)
+         WHERE p.id = v.id`,
+        ...params
+      );
     }
-    await (prisma as any).$executeRawUnsafe(
-      `UPDATE prospectos AS p SET
-         rubro = v.rubro, direccion = v.direccion, telefono = v.telefono,
-         telefono_norm = v.telefono_norm, website = v.website, instagram = v.instagram,
-         facebook = v.facebook, email = v.email, provincia = v.provincia,
-         mensaje_abordaje = v.mensaje_abordaje
-       FROM (VALUES ${values.join(",")}) AS v(id, rubro, direccion, telefono, telefono_norm, website, instagram, facebook, email, provincia, mensaje_abordaje)
-       WHERE p.id = v.id`,
-      ...params
-    );
-  }
-  for (let i = 0; i < borrar.length; i += CHUNK) {
-    const lote = borrar.slice(i, i + CHUNK);
-    const ph = lote.map((_, k) => `$${k + 1}`).join(",");
-    await (prisma as any).$executeRawUnsafe(
-      `DELETE FROM prospectos WHERE id IN (${ph})`, ...lote
-    );
-  }
+
+    for (let i = 0; i < relaciones.length; i += CHUNK) {
+      const lote = relaciones.slice(i, i + CHUNK);
+      const values: string[] = [];
+      const params: any[] = [];
+      let j = 1;
+      for (const r of lote) {
+        values.push(`($${j++}::int,$${j++}::int)`);
+        params.push(r.origen, r.destino);
+      }
+      await tx.$executeRawUnsafe(
+        `UPDATE prospecto_interacciones AS h SET prospecto_id = v.destino
+         FROM (VALUES ${values.join(",")}) AS v(origen, destino)
+         WHERE h.prospecto_id = v.origen`,
+        ...params
+      );
+    }
+
+    for (let i = 0; i < borrar.length; i += CHUNK) {
+      const lote = borrar.slice(i, i + CHUNK);
+      const ph = lote.map((_, k) => `$${k + 1}`).join(",");
+      await tx.$executeRawUnsafe(`DELETE FROM prospectos WHERE id IN (${ph})`, ...lote);
+    }
+  }, { maxWait: 10000, timeout: 55000 });
 }
 
 export interface ResultadoDedup {
@@ -170,7 +196,8 @@ export async function deduplicarProspectos(): Promise<ResultadoDedup> {
   // guardamos los ganadores en un mapa por id para que el segundo merge parta
   // de la versión ya rellenada y el UPDATE final tenga UNA sola fila por id.
   const ganadoresMap = new Map<number, Fila>();
-  const borrar: number[] = [];
+  const borrar = new Set<number>();
+  const destinoFinal = new Map<number, number>();
   const idsFusionados = new Set<number>();
 
   function registrar(grupo: Fila[]): number {
@@ -181,18 +208,24 @@ export async function deduplicarProspectos(): Promise<ResultadoDedup> {
     for (const id of ids) {
       ganadoresMap.delete(id); // por si un ganador previo pierde ahora
       idsFusionados.add(id);
-      borrar.push(id);
+      borrar.add(id);
+      for (const [origen, destino] of destinoFinal) {
+        if (destino === id) destinoFinal.set(origen, ganador.id);
+      }
+      destinoFinal.set(id, ganador.id);
     }
     return ids.length;
   }
 
-  // ── Fase A: por teléfono normalizado exacto (señal fuerte) ──
+  // ── Fase A: teléfono + nombre normalizado. No fusionar sucursales por teléfono solo. ──
   let fusionadosTel = 0;
   const porTel = new Map<string, Fila[]>();
   for (const f of filas) {
-    if (!f.telefono_norm) continue;
-    if (!porTel.has(f.telefono_norm)) porTel.set(f.telefono_norm, []);
-    porTel.get(f.telefono_norm)!.push(f);
+    const nombreNorm = normalizarNombre(f.nombre);
+    if (!f.telefono_norm || !nombreNorm) continue;
+    const clave = `${f.telefono_norm}|${nombreNorm}`;
+    if (!porTel.has(clave)) porTel.set(clave, []);
+    porTel.get(clave)!.push(f);
   }
   for (const grupo of porTel.values()) {
     if (grupo.length < 2) continue;
@@ -236,7 +269,8 @@ export async function deduplicarProspectos(): Promise<ResultadoDedup> {
     }
   }
 
-  await aplicarFusiones(Array.from(ganadoresMap.values()), borrar);
+  const relaciones = Array.from(destinoFinal.entries()).map(([origen, destino]) => ({ origen, destino }));
+  await aplicarFusiones(Array.from(ganadoresMap.values()), Array.from(borrar), relaciones);
 
   return {
     telefonos_normalizados,

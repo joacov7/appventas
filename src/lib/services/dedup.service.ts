@@ -41,6 +41,20 @@ function normalizarNombre(s: string): string {
     .trim();
 }
 
+function normalizarDireccion(s: string | null): string {
+  return (s || "").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\\s+/g, " ").trim();
+}
+
+function mismaUbicacion(a: Fila, b: Fila): boolean {
+  if (a.lat != null && a.lon != null && b.lat != null && b.lon != null) {
+    return haversineM(a.lat, a.lon, b.lat, b.lon) < 200;
+  }
+  const da = normalizarDireccion(a.direccion);
+  const db = normalizarDireccion(b.direccion);
+  return !!da && da === db;
+}
+
 function haversineM(aLat: number, aLon: number, bLat: number, bLon: number): number {
   const R = 6371000;
   const dLat = ((bLat - aLat) * Math.PI) / 180;
@@ -223,13 +237,29 @@ export async function deduplicarProspectos(): Promise<ResultadoDedup> {
   for (const f of filas) {
     const nombreNorm = normalizarNombre(f.nombre);
     if (!f.telefono_norm || !nombreNorm) continue;
-    const clave = `${f.telefono_norm}|${nombreNorm}`;
+    const provinciaNorm = (f.provincia || "").toLowerCase().trim();
+    const clave = `${f.telefono_norm}|${nombreNorm}|${provinciaNorm}`;
     if (!porTel.has(clave)) porTel.set(clave, []);
     porTel.get(clave)!.push(f);
   }
-  for (const grupo of porTel.values()) {
-    if (grupo.length < 2) continue;
-    fusionadosTel += registrar(grupo);
+  for (const lista of porTel.values()) {
+    if (lista.length < 2) continue;
+    // Incluso con teléfono y nombre iguales, separar sucursales por ubicación.
+    const usados = new Set<number>();
+    for (let i = 0; i < lista.length; i++) {
+      if (usados.has(lista[i].id)) continue;
+      const base = lista[i];
+      const grupo: Fila[] = [base];
+      for (let j = i + 1; j < lista.length; j++) {
+        const otro = lista[j];
+        if (usados.has(otro.id)) continue;
+        if (mismaUbicacion(base, otro)) { grupo.push(otro); usados.add(otro.id); }
+      }
+      if (grupo.length > 1) {
+        usados.add(base.id);
+        fusionadosTel += registrar(grupo);
+      }
+    }
   }
 
   // ── Fase B: mismo nombre normalizado (precalculado UNA vez) + geo <200 m ──

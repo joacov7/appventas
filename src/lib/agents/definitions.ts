@@ -63,9 +63,10 @@ export const AGENTS: AgentDef[] = [
         { tipo: "corporativo", etiqueta: "Corporativo" },
       ];
       let leadsPriorizados = 0;
+      const sinSegmento = activas.filter(x => !["revendedor", "corporativo"].includes(x.tipo_cliente)).length;
       for (const segmento of segmentos) {
         const leads = activas
-          .filter(x => !x.tipo_cliente || x.tipo_cliente === segmento.tipo)
+          .filter(x => x.tipo_cliente === segmento.tipo)
           .sort((a, b) => prioridad(b) - prioridad(a))
           .slice(0, 5);
         for (const lead of leads) {
@@ -116,9 +117,9 @@ export const AGENTS: AgentDef[] = [
         propuestas++;
       }
 
-      ctx.log(`Cartera: ${activas.length} prospectos activos · ${leadsPriorizados} priorizados (revendedores/corporativos) · Revisados ${revisados} productos con competencia · ${propuestas} ajustes propuestos · 0 tokens de IA`);
+      ctx.log(`Cartera: ${activas.length} prospectos activos · ${leadsPriorizados} priorizados (revendedores/corporativos) · ${sinSegmento} sin segmento definido · Revisados ${revisados} productos con competencia · ${propuestas} ajustes propuestos · 0 tokens de IA`);
       return {
-        resumen: `${activas.length} prospectos activos; ${leadsPriorizados} prioridades de captación sugeridas. ${propuestas ? `${propuestas} ajuste(s) de precio propuesto(s) en Aprobaciones.` : `Precios revisados: ${revisados} productos con competencia.`}`,
+        resumen: `${activas.length} prospectos activos; ${leadsPriorizados} prioridades de captación sugeridas; ${sinSegmento} sin clasificar. ${propuestas ? `${propuestas} ajuste(s) de precio propuesto(s) en Aprobaciones.` : `Precios revisados: ${revisados} productos con competencia.`}`,
         recomendaciones,
       };
     },

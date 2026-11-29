@@ -142,8 +142,8 @@ export async function GET(req: NextRequest) {
 
   const cond: string[] = [];
   const args: any[] = [];
-  if (estado) { args.push(estado); cond.push(`estado = ${args.length}`); }
-  if (tipoCliente === "revendedor" || tipoCliente === "corporativo") { args.push(tipoCliente); cond.push(`(tipo_cliente = ${args.length} OR tipo_cliente IS NULL)`); }
+  if (estado) { args.push(estado); cond.push("estado = $" + args.length); }
+  if (tipoCliente === "revendedor" || tipoCliente === "corporativo") { args.push(tipoCliente); cond.push("(tipo_cliente = $" + args.length + " OR tipo_cliente IS NULL)"); }
   if (zona)   { args.push(`%${zona}%`); cond.push(`provincia ILIKE $${args.length}`); }
   const where = cond.length ? `WHERE ${cond.join(" AND ")}` : "";
   // Mejor puntuados primero (los A arriba de todo); lo sin puntuar, al final por fecha.

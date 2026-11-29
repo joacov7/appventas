@@ -968,7 +968,7 @@ export default function CaptacionPage() {
                 </label>
                 <span className="text-xs text-gray-500">{seleccionados.filter(id => filtrados.some(p => p.id === id)).length} seleccionado(s)</span>
                 <select defaultValue="" disabled={!seleccionados.length || estadoLote}
-                  onChange={(e) => { const estado = e.target.value; if (estado) cambiarEstadoLote(estado, seleccionados); e.target.value = ""; }}
+                  onChange={(e) => { const estado = e.target.value; if (estado) cambiarEstadoLote(estado, seleccionados.filter(id => filtrados.some(p => p.id === id))); e.target.value = ""; }}
                   className="ml-auto border rounded-lg bg-white px-2 py-1.5 text-xs disabled:opacity-50">
                   <option value="">Cambiar estado seleccionado…</option>
                   {ESTADOS.map(e => <option key={e} value={e}>{e}</option>)}

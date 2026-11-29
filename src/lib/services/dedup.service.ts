@@ -42,8 +42,8 @@ function normalizarNombre(s: string): string {
 }
 
 function normalizarDireccion(s: string | null): string {
-  return (s || "").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
-    .replace(/[^a-z0-9 ]/g, " ").replace(/\\s+/g, " ").trim();
+  return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function mismaUbicacion(a: Fila, b: Fila): boolean {

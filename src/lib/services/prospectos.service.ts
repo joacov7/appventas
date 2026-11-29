@@ -60,8 +60,11 @@ export async function buscarProspectos(opts: {
 
   try {
     const rows: any[] = await (prisma as any).$queryRawUnsafe(
-      `SELECT id, nombre, rubro, provincia, telefono, instagram, estado
-       FROM prospectos ${where} ORDER BY creado_en DESC LIMIT $${i}`, ...args
+      `SELECT id, nombre, rubro, provincia, telefono, email, instagram, estado,
+              tipo_cliente, puntos, puntaje, contactado_en, ultimo_seguimiento_en
+       FROM prospectos ${where}
+       ORDER BY CASE estado WHEN 'interesado' THEN 0 WHEN 'contactado' THEN 1 WHEN 'nuevo' THEN 2 ELSE 3 END,
+                puntos DESC NULLS LAST, creado_en DESC LIMIT ${i}`, ...args
     );
     return rows;
   } catch {

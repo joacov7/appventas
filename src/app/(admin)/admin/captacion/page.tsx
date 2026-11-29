@@ -7,6 +7,7 @@ import { esProbableFijo } from "@/lib/telefono";
 
 type Prospecto = {
   id: number;
+  tipo_cliente?: "revendedor" | "corporativo" | null;
   nombre: string;
   rubro: string | null;
   direccion: string | null;
@@ -123,6 +124,7 @@ export default function CaptacionPage() {
   const [pZona, setPZona] = useState("");
   const [pPais, setPPais] = useState("Argentina");
   const [pConsulta, setPConsulta] = useState("");
+  const [tipoCliente, setTipoCliente] = useState<"revendedor" | "corporativo">("revendedor");
   const [pRubros, setPRubros] = useState<string[]>(["regaleria", "tabaqueria", "bazar"]);
   const [pBuscando, setPBuscando] = useState(false);
   const [pMsg, setPMsg] = useState("");
@@ -157,6 +159,7 @@ export default function CaptacionPage() {
     const params = new URLSearchParams({ limit: String(PAGINA), offset: String(offset) });
     if (estado) params.set("estado", estado);
     if (zonaVistaRef.current) params.set("zona", zonaVistaRef.current);
+    params.set("tipo_cliente", tipoCliente);
     const res = await fetch(`/api/captacion/prospectos?${params}`);
     if (res.ok) {
       const data: Prospecto[] = await res.json();
@@ -173,7 +176,7 @@ export default function CaptacionPage() {
     fetchProspectos(pFiltro || undefined);
   }
 
-  useEffect(() => { fetchProspectos(); }, []);
+  useEffect(() => { fetchProspectos(); }, [tipoCliente]);
 
   async function buscarProspectos() {
     if (!pZona.trim()) { setPMsg("Escribí una provincia o ciudad"); return; }
@@ -183,7 +186,7 @@ export default function CaptacionPage() {
       const res = await fetch("/api/captacion/prospectos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", rubros: pRubros }),
+        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", rubros: pRubros, tipo_cliente: tipoCliente }),
       });
       const data = await res.json();
       if (!res.ok) { setPMsg(data.error ?? "Error en la búsqueda"); return; }
@@ -228,7 +231,7 @@ export default function CaptacionPage() {
       const res = await fetch("/api/captacion/places", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", consulta: pConsulta.trim() }),
+        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", consulta: pConsulta.trim(), tipo_cliente: tipoCliente }),
       });
       const data = await res.json();
       if (!res.ok) { setPMsg(data.error ?? "Error en la búsqueda específica"); return; }
@@ -328,7 +331,7 @@ export default function CaptacionPage() {
     try {
       const res = await fetch("/api/captacion/prospectos", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ manual: true, ...manualForm }),
+        body: JSON.stringify({ manual: true, ...manualForm, tipo_cliente: tipoCliente }),
       });
       if (res.ok) {
         setManualOpen(false);
@@ -601,9 +604,17 @@ export default function CaptacionPage() {
         <>
           <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 mb-5 text-sm text-emerald-800">
             <p className="font-medium mb-1 flex items-center gap-2"><Store size={16} /> Buscá clientes automáticamente</p>
-            <p className="text-emerald-700">Escribí una provincia o ciudad y elegí rubros. Encontrá <strong>comercios</strong> para venta mayorista o <strong>empresas</strong> (industrias, agencias, cooperativas, acopios) que compran mates personalizados como regalo corporativo — con su dirección y contacto, sin buscarlos uno por uno.</p>
+            <p className="text-emerald-700">Elegí primero el tipo de cliente, después la zona y los rubros. El puntaje estima adecuación comercial; no confirma intención de compra.</p>
           </div>
 
+          <div className="bg-white rounded-2xl border p-4 mb-3 shadow-sm">
+            <p className="text-sm font-semibold text-gray-800 mb-2">¿Qué tipo de cliente querés captar?</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => { setTipoCliente("revendedor"); setPRubros(["regaleria", "tabaqueria", "bazar"]); setSeleccionados([]); }} className={`rounded-xl border px-3 py-3 text-left ${tipoCliente === "revendedor" ? "border-emerald-500 bg-emerald-50 text-emerald-800" : "border-gray-200 text-gray-600"}`}><span className="block text-sm font-semibold">Comercios revendedores</span><span className="block text-xs mt-1">Locales que compran para revender</span></button>
+              <button onClick={() => { setTipoCliente("corporativo"); setPRubros(["industria", "empresa", "cooperativa"]); setSeleccionados([]); }} className={`rounded-xl border px-3 py-3 text-left ${tipoCliente === "corporativo" ? "border-blue-500 bg-blue-50 text-blue-800" : "border-gray-200 text-gray-600"}`}><span className="block text-sm font-semibold">Empresas / regalos corporativos</span><span className="block text-xs mt-1">Compras por volumen y personalizados</span></button>
+            </div>
+            <p className="text-xs text-gray-500 mt-2">{tipoCliente === "revendedor" ? "Comercios con posible afinidad para mates, regionales y regalos." : "Organizaciones con posible necesidad de regalos, kits o productos personalizados."}</p>
+          </div>
           {/* Buscador */}
           <div className="bg-white rounded-2xl border p-5 mb-5 shadow-sm">
             <div className="flex flex-col sm:flex-row gap-3 mb-3">
@@ -718,7 +729,7 @@ export default function CaptacionPage() {
               </p>
             )}
             <div className="space-y-2.5">
-              {GRUPOS_RUBRO.map((g) => (
+              {GRUPOS_RUBRO.filter(g => tipoCliente === "revendedor" ? g.grupo === "Comercios (revendedores)" : g.grupo === "Empresas (clientes de personalizados)" || g.grupo === "Talleres y oficios especializados").map((g) => (
                 <div key={g.grupo}>
                   <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-1.5">{g.grupo}</p>
                   <div className="flex gap-2 flex-wrap">
@@ -994,6 +1005,7 @@ export default function CaptacionPage() {
                           </span>
                         )}
                         <span className="font-semibold text-gray-900 text-sm">{p.nombre}</span>
+                        {p.tipo_cliente && <span className="text-[10px] rounded-full px-2 py-0.5 bg-slate-100 text-slate-600">{p.tipo_cliente === "revendedor" ? "Revendedor" : "Corporativo"}</span>}
                         {p.rubro && <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">{p.rubro}</span>}
                         {p.provincia && <span className="text-xs text-gray-400">{p.provincia}</span>}
                       </div>

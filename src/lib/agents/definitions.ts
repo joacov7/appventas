@@ -45,9 +45,55 @@ export const AGENTS: AgentDef[] = [
     rol: "Ventas y precios",
     objetivo: "Detecta productos mal posicionados frente a la competencia. Resuelve con reglas, sin gastar tokens.",
     categoria: "Comercial",
-    tools: ["buscar_productos", "consultar_competencia", "aplicar_precio"],
+    tools: ["buscar_productos", "consultar_competencia", "aplicar_precio", "buscar_prospectos"],
     defaultAutonomy: "manual",
     async handler(ctx) {
+      // Captación B2B: prioriza cartera existente por segmento, estado y datos de contacto.
+      // Solo genera recomendaciones; nunca contacta ni importa prospectos automáticamente.
+      const cartera = await ctx.tool<any[]>("buscar_prospectos", { limit: 100 });
+      const activas = cartera.filter(x => x.estado !== "descartado");
+      const rankEstado = (estado: string) => estado === "interesado" ? 4 : estado === "contactado" ? 3 : estado === "nuevo" ? 2 : 1;
+      const prioridad = (x: any) =>
+        rankEstado(x.estado) * 20 +
+        (x.telefono ? 15 : 0) +
+        (x.email ? 5 : 0) +
+        (Number(x.puntos) || 0) / 10;
+      const segmentos = [
+        { tipo: "revendedor", etiqueta: "Revendedor" },
+        { tipo: "corporativo", etiqueta: "Corporativo" },
+      ];
+      let leadsPriorizados = 0;
+      const sinSegmento = activas.filter(x => !["revendedor", "corporativo"].includes(x.tipo_cliente)).length;
+      for (const segmento of segmentos) {
+        const leads = activas
+          .filter(x => x.tipo_cliente === segmento.tipo)
+          .sort((a, b) => prioridad(b) - prioridad(a))
+          .slice(0, 5);
+        for (const lead of leads) {
+          leadsPriorizados++;
+          const canal = lead.telefono ? "WhatsApp o llamada" : lead.email ? "email" : "búsqueda manual de contacto";
+          const detalle = [
+            `Segmento: ${segmento.etiqueta}.`,
+            lead.rubro ? `Rubro: ${lead.rubro}.` : "",
+            lead.provincia ? `Zona: ${lead.provincia}.` : "",
+            `Estado: ${lead.estado}.`,
+            `Siguiente paso sugerido: ${canal} y calificar volumen/interés antes de enviar una propuesta.`,
+          ].filter(Boolean).join(" ");
+          await ctx.recommend({
+            tipo: `captacion:${segmento.tipo}`,
+            titulo: `${segmento.etiqueta}: priorizar contacto con ${lead.nombre}`,
+            descripcion: detalle,
+            severidad: lead.estado === "interesado" ? "importante" : "oportunidad",
+            entityType: "prospecto",
+            entityId: String(lead.id),
+            origenConfianza: "deterministico",
+            dedupKey: `captacion:${segmento.tipo}:${lead.id}`,
+            evidencia: { observado: { estado: lead.estado, rubro: lead.rubro, provincia: lead.provincia, tiene_telefono: Boolean(lead.telefono), tiene_email: Boolean(lead.email), puntos: lead.puntos ?? null } },
+            metadata: { origen: "comercial:cartera", tipo_cliente: segmento.tipo },
+          });
+        }
+      }
+
       const productos = await ctx.tool<any[]>("buscar_productos", { limit: 50 });
       const recomendaciones: { titulo: string; detalle: string }[] = [];
       let revisados = 0, propuestas = 0;
@@ -71,11 +117,9 @@ export const AGENTS: AgentDef[] = [
         propuestas++;
       }
 
-      ctx.log(`Revisados ${revisados} productos con competencia · ${propuestas} ajustes propuestos · 0 tokens de IA`);
+      ctx.log(`Cartera: ${activas.length} prospectos activos · ${leadsPriorizados} priorizados (revendedores/corporativos) · ${sinSegmento} sin segmento definido · Revisados ${revisados} productos con competencia · ${propuestas} ajustes propuestos · 0 tokens de IA`);
       return {
-        resumen: propuestas
-          ? `${propuestas} ajuste(s) de precio propuesto(s). Revisalos en Aprobaciones.`
-          : `Precios alineados: revisé ${revisados} productos con competencia y ninguno necesita ajuste.`,
+        resumen: `${activas.length} prospectos activos; ${leadsPriorizados} prioridades de captación sugeridas; ${sinSegmento} sin clasificar. ${propuestas ? `${propuestas} ajuste(s) de precio propuesto(s) en Aprobaciones.` : `Precios revisados: ${revisados} productos con competencia.`}`,
         recomendaciones,
       };
     },

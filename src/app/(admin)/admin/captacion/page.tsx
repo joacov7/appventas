@@ -173,7 +173,7 @@ export default function CaptacionPage() {
     fetchProspectos(pFiltro || undefined);
   }
 
-  useEffect(() => { fetchProspectos(); }, []);
+  useEffect(() => { fetchProspectos(); }, [tipoCliente]);
 
   async function buscarProspectos() {
     if (!pZona.trim()) { setPMsg("Escribí una provincia o ciudad"); return; }

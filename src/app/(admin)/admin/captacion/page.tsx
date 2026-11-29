@@ -115,6 +115,7 @@ export default function CaptacionPage() {
   const [pFiltro, setPFiltro] = useState("");
   const [pZona, setPZona] = useState("");
   const [pPais, setPPais] = useState("Argentina");
+  const [pConsulta, setPConsulta] = useState("");
   const [pRubros, setPRubros] = useState<string[]>(["regaleria", "tabaqueria", "bazar"]);
   const [pBuscando, setPBuscando] = useState(false);
   const [pMsg, setPMsg] = useState("");
@@ -206,6 +207,31 @@ export default function CaptacionPage() {
     } catch {
       setPMsg("Error de conexión");
     } finally { setGBuscando(false); cargarPresupuesto(); }
+  }
+
+  // Búsqueda libre para rubros específicos que no están en el catálogo.
+  async function buscarEspecificos() {
+    if (!pZona.trim()) { setPMsg("Escribí una provincia o ciudad"); return; }
+    if (!pConsulta.trim()) { setPMsg("Describí qué tipo de negocio querés encontrar"); return; }
+    setGBuscando(true); setPMsg("");
+    try {
+      const res = await fetch("/api/captacion/places", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", consulta: pConsulta.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setPMsg(data.error ?? "Error en la búsqueda específica"); return; }
+      if (!data.total) { setPMsg(data.error ?? "No se encontraron resultados"); return; }
+      setPMsg(`Búsqueda específica: se guardaron ${data.total} resultados en ${pZona.trim()} (${data.con_telefono} con teléfono).`);
+      await fetch("/api/captacion/puntuar", { method: "POST" }).catch(() => {});
+      verZona(pZona.trim());
+    } catch {
+      setPMsg("Error de conexión");
+    } finally {
+      setGBuscando(false);
+      cargarPresupuesto();
+    }
   }
 
   // Presupuesto de Google Places (gasto del mes y límite).
@@ -581,6 +607,37 @@ export default function CaptacionPage() {
                   <Store size={16} /> Barrer provincia
                 </button>
               </div>
+            </div>
+
+            {/* Búsqueda libre para nichos y oficios específicos */}
+            <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
+              <div className="flex items-center gap-2 mb-1">
+                <Search size={15} className="text-indigo-600" />
+                <p className="text-sm font-semibold text-indigo-900">Buscar un rubro específico</p>
+              </div>
+              <p className="text-xs text-indigo-800 mb-2">
+                Escribílo como lo buscarías en Google. Ej.: talleres de grabado láser, corte láser, impresión 3D,
+                fabricantes de mates personalizados o empresas que compran regalos corporativos.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  value={pConsulta}
+                  onChange={(e) => setPConsulta(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && buscarEspecificos()}
+                  maxLength={180}
+                  className="flex-1 border border-indigo-200 rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-400 bg-white"
+                  placeholder="Ej.: emprendedores y talleres de grabado láser"
+                />
+                <button onClick={buscarEspecificos} disabled={pBuscando || gBuscando || !!barrido || !pConsulta.trim()}
+                  className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-4 py-2.5 rounded-xl text-sm font-medium">
+                  {gBuscando ? <RefreshCw size={15} className="animate-spin" /> : <Search size={15} />}
+                  Buscar específico (Google)
+                </button>
+              </div>
+              <p className="text-[11px] text-indigo-700 mt-2">
+                Usa Google Places y consume presupuesto. Encuentra negocios públicos registrados; no garantiza detectar
+                emprendimientos informales o perfiles que solo venden por redes sociales.
+              </p>
             </div>
 
             {/* Progreso del barrido */}

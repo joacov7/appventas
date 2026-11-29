@@ -13,7 +13,7 @@ const { prismaMock, executeMock } = vi.hoisted(() => {
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/db/schema", () => ({ ensureSchema: vi.fn() }));
 vi.mock("@/lib/telefono", () => ({
-  normalizarTelefonoAR: (value: string) => value.replace(/\\D/g, ""),
+  normalizarTelefonoAR: (value: string) => value.replace(/\D/g, ""),
 }));
 
 import { deduplicarProspectos } from "./dedup.service";

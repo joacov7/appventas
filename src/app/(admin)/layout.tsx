@@ -6,67 +6,67 @@ import { useState, useEffect } from "react";
 import {
   LayoutDashboard, Package, ShoppingBag, Store, LogOut, Tag, Truck, Images,
   Users, BarChart2, Mail, Layers, Gift, RefreshCw, MessageCircle, TrendingDown,
-  CircleDot, BookOpen, Megaphone, Menu, X, Settings, Bot, Brain, Cpu, CheckSquare, Factory, Calculator, CalendarDays, Inbox, Clock, Heart, Receipt, HelpCircle, Wand2, Bell, PackageCheck, Eraser, Info, Tags, Film, Target, DollarSign, Handshake, Briefcase, KanbanSquare, ScrollText, ListChecks,
+  CircleDot, BookOpen, Megaphone, Menu, X, Settings, Bot, Brain, Cpu, CheckSquare, Factory, Calculator, CalendarDays, Inbox, Clock, Heart, Receipt, HelpCircle, Wand2, Bell, PackageCheck, Eraser, Info, Tags, Film, Target, DollarSign, Handshake, Briefcase, KanbanSquare, ScrollText, ListChecks, ChevronDown,
 } from "lucide-react";
 
 const GRUPOS = [
-  { grupo: "General", items: [
+  { grupo: "Inicio", items: [
     { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
     { href: "/admin/ayuda", label: "Ayuda", icon: HelpCircle },
   ] },
-  { grupo: "Catálogo", items: [
-    { href: "/admin/productos", label: "Productos", icon: Package },
-    { href: "/admin/categorias", label: "Categorías", icon: Tags },
-    { href: "/admin/fabricantes", label: "Fabricantes", icon: Factory },
-    { href: "/admin/personalizados", label: "Personalizados (mockup)", icon: Wand2 },
-    { href: "/admin/quitar-fondo", label: "Quitar fondo", icon: Eraser },
-    { href: "/admin/combos", label: "Combos", icon: Gift },
-    { href: "/admin/catalogos", label: "Catálogos", icon: BookOpen },
-    { href: "/admin/virolas", label: "Virolas", icon: CircleDot },
-    { href: "/admin/hero", label: "Hero Slider", icon: Images },
-  ] },
-  { grupo: "Ventas", items: [
+  { grupo: "Ventas y operaciones", items: [
+    { href: "/admin/ordenes", label: "Órdenes", icon: ShoppingBag },
+    { href: "/admin/ventas", label: "Ventas manuales", icon: Receipt },
+    { href: "/admin/pipeline", label: "Pipeline de ventas", icon: KanbanSquare },
     { href: "/admin/cotizador", label: "Cotizador", icon: Calculator },
     { href: "/admin/calculadora-ml", label: "Calculadora ML", icon: Calculator },
     { href: "/admin/titulos-ml", label: "Títulos ML (IA)", icon: Megaphone },
-    { href: "/admin/ordenes", label: "Órdenes", icon: ShoppingBag },
-    { href: "/admin/pipeline", label: "Pipeline de ventas", icon: KanbanSquare },
     { href: "/admin/deposito", label: "Depósito", icon: PackageCheck },
-    { href: "/admin/ventas", label: "Ventas manuales", icon: Receipt },
+    { href: "/admin/envios", label: "Envíos", icon: Truck },
     { href: "/admin/mayorista", label: "Mayorista", icon: Layers },
     { href: "/admin/clientes", label: "Clientes mayoristas", icon: Store },
     { href: "/admin/cupones", label: "Cupones", icon: Tag },
-    { href: "/admin/envios", label: "Envíos", icon: Truck },
   ] },
-  { grupo: "Clientes", items: [
+  { grupo: "Clientes y CRM", items: [
     { href: "/admin/bandeja", label: "Bandeja", icon: Inbox },
     { href: "/admin/captacion", label: "Captación", icon: Users },
     { href: "/admin/seguimiento", label: "Seguimiento", icon: Clock },
     { href: "/admin/postventa", label: "Postventa", icon: Heart },
-    { href: "/admin/newsletter", label: "Newsletter", icon: Mail },
     { href: "/admin/referidos", label: "Referidos", icon: Gift },
     { href: "/admin/suscripciones", label: "Reposiciones", icon: RefreshCw },
+    { href: "/admin/newsletter", label: "Newsletter", icon: Mail },
   ] },
-  { grupo: "Marketing e Inteligencia", items: [
+  { grupo: "Productos y catálogo", items: [
+    { href: "/admin/productos", label: "Productos", icon: Package },
+    { href: "/admin/categorias", label: "Categorías", icon: Tags },
+    { href: "/admin/fabricantes", label: "Fabricantes", icon: Factory },
+    { href: "/admin/combos", label: "Combos", icon: Gift },
+    { href: "/admin/catalogos", label: "Catálogos", icon: BookOpen },
+    { href: "/admin/virolas", label: "Virolas", icon: CircleDot },
+    { href: "/admin/personalizados", label: "Personalizados (mockup)", icon: Wand2 },
+    { href: "/admin/quitar-fondo", label: "Quitar fondo", icon: Eraser },
+    { href: "/admin/hero", label: "Hero Slider", icon: Images },
+  ] },
+  { grupo: "Marketing y métricas", items: [
     { href: "/admin/marketing", label: "Marketing", icon: CalendarDays },
     { href: "/admin/idea-viral", label: "Idea viral", icon: Target },
     { href: "/admin/videos", label: "Videos para redes", icon: Film },
     { href: "/admin/captacion/meta", label: "Meta Ads", icon: Megaphone },
-    { href: "/admin/inteligencia", label: "Inteligencia", icon: TrendingDown },
     { href: "/admin/analytics", label: "Analytics", icon: BarChart2 },
+    { href: "/admin/inteligencia", label: "Inteligencia comercial", icon: TrendingDown },
   ] },
-  { grupo: "Empresa IA", items: [
+  { grupo: "Inteligencia artificial", items: [
     { href: "/admin/jefe", label: "Jefe de Gabinete", icon: Briefcase },
     { href: "/admin/agentes", label: "Agentes", icon: Bot },
     { href: "/admin/ventas-agente", label: "Gerente de Ventas", icon: Handshake },
     { href: "/admin/decisiones", label: "Centro de Decisiones", icon: ListChecks },
     { href: "/admin/aprobaciones", label: "Aprobaciones", icon: CheckSquare },
     { href: "/admin/bitacora", label: "Bitácora de agentes", icon: ScrollText },
-    { href: "/admin/ia", label: "Inteligencia Artificial", icon: Cpu },
+    { href: "/admin/ia", label: "Modelos y herramientas IA", icon: Cpu },
     { href: "/admin/ia-gasto", label: "Gasto de IA", icon: DollarSign },
     { href: "/admin/memoria", label: "Memoria", icon: Brain },
   ] },
-  { grupo: "Sistema", items: [
+  { grupo: "Administración y canales", items: [
     { href: "/admin/usuarios", label: "Usuarios y roles", icon: Users },
     { href: "/admin/aclaraciones", label: "Aclaraciones", icon: Info },
     { href: "/admin/whatsapp", label: "Bot WhatsApp", icon: MessageCircle },
@@ -94,33 +94,56 @@ const NAV = GRUPOS.flatMap(g => g.items);
 
 function NavLinks({ pathname, rol, onNavigate }: { pathname: string; rol: string | null; onNavigate?: () => void }) {
   const grupos = gruposParaRol(rol);
+  const grupoActivo = grupos.find(g => g.items.some(i => pathname === i.href || (i.href !== "/admin" && pathname.startsWith(i.href))));
+  const [abiertos, setAbiertos] = useState<string[]>(grupoActivo ? [grupoActivo.grupo] : ["Inicio"]);
+
+  useEffect(() => {
+    if (grupoActivo) setAbiertos(prev => prev.includes(grupoActivo.grupo) ? prev : [...prev, grupoActivo.grupo]);
+  }, [grupoActivo?.grupo]);
+
+  function toggleGrupo(nombre: string) {
+    setAbiertos(prev => prev.includes(nombre) ? prev.filter(x => x !== nombre) : [...prev, nombre]);
+  }
+
   return (
     <nav className="flex-1 p-3 overflow-y-auto">
-      {grupos.map(({ grupo, items }) => (
-        <div key={grupo} className="mb-3">
-          <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-3 mb-1">{grupo}</p>
-          <div className="space-y-0.5">
-            {items.map(({ href, label, icon: Icon }) => {
-              const active = pathname === href || (href !== "/admin" && pathname.startsWith(href));
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  onClick={onNavigate}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-colors ${
-                    active
-                      ? "bg-slate-900 text-white font-semibold"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
-                  }`}
-                >
-                  <Icon size={17} className={active ? "text-slate-500" : ""} />
-                  {label}
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      ))}
+      {grupos.map(({ grupo, items }) => {
+        const activo = items.some(i => pathname === i.href || (i.href !== "/admin" && pathname.startsWith(i.href)));
+        const expandido = abiertos.includes(grupo);
+        return (
+          <section key={grupo} className="mb-2">
+            <button
+              type="button"
+              onClick={() => toggleGrupo(grupo)}
+              aria-expanded={expandido}
+              className={`flex w-full items-center justify-between px-3 py-2 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-colors ${activo ? "text-slate-800 bg-slate-50" : "text-slate-400 hover:text-slate-700 hover:bg-slate-50"}`}
+            >
+              <span>{grupo}</span>
+              <ChevronDown size={14} className={`transition-transform ${expandido ? "rotate-0" : "-rotate-90"}`} />
+            </button>
+            {expandido && (
+              <div className="mt-1 space-y-0.5">
+                {items.map(({ href, label, icon: Icon }) => {
+                  const active = pathname === href || (href !== "/admin" && pathname.startsWith(href));
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      onClick={onNavigate}
+                      className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-colors ${
+                        active ? "bg-slate-900 text-white font-semibold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+                      }`}
+                    >
+                      <Icon size={17} className={active ? "text-slate-300" : "text-slate-400"} />
+                      {label}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })}
     </nav>
   );
 }

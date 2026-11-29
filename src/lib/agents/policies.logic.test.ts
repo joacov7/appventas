@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import { resolvePolicy, evaluar, POLICIES_DEFAULT } from "./policies.logic";
 import type { EvalContext } from "./policies.logic";
 
-// Contexto base: tool de escritura genérica, sin límites, agente manual.
 function ctx(over: Partial<EvalContext> = {}): EvalContext {
   return {
     tool: "aplicar_precio",
@@ -26,11 +25,11 @@ describe("resolvePolicy — precedencia", () => {
       perAgentTool: { comercial: { aplicar_precio: { max_items_per_run: 5 } } },
     };
     const r = resolvePolicy(cfg, "comercial", "aplicar_precio");
-    expect(r.allowed).toBe(true);          // default seguro
-    expect(r.autonomy).toBe("assisted");   // de tools
-    expect(r.max_items_per_run).toBe(5);   // override por agente
+    expect(r.allowed).toBe(true);
+    expect(r.autonomy).toBe("assisted");
+    expect(r.max_items_per_run).toBe(5);
   });
-  it("sin config → allowed true y sin límites (no cambia comportamiento)", () => {
+  it("sin config conserva allowed=true", () => {
     const r = resolvePolicy(POLICIES_DEFAULT, "x", "enviar_whatsapp");
     expect(r.allowed).toBe(true);
     expect(r.max_items_per_run).toBeUndefined();
@@ -48,7 +47,7 @@ describe("evaluar — habilitación y autonomía", () => {
     expect(r.allow).toBe(true);
     expect(r.requireApproval).toBe(false);
   });
-  it("autonomía por tool pisa la del agente", () => {
+  it("autonomía por tool pisa a la del agente", () => {
     const r = evaluar(ctx({ agentAutonomy: "autonomous", resolved: { allowed: true, autonomy: "manual" } }));
     expect(r.requireApproval).toBe(true);
   });
@@ -60,6 +59,18 @@ describe("evaluar — habilitación y autonomía", () => {
     const r = evaluar(ctx({ resolved: { allowed: false } }));
     expect(r.allow).toBe(false);
   });
+  it("siempre exige aprobación humana para WhatsApp, incluso en autonomía total y override explícito", () => {
+    const r = evaluar(ctx({
+      tool: "enviar_whatsapp",
+      agentAutonomy: "autonomous",
+      resolved: { allowed: true, autonomy: "autonomous", requires_approval: false },
+      toolInput: { to: "+5493444" },
+      hora: 12,
+    }));
+    expect(r.allow).toBe(true);
+    expect(r.requireApproval).toBe(true);
+    expect(r.motivo).toContain("aprobación humana");
+  });
 });
 
 describe("evaluar — entidades protegidas", () => {
@@ -68,7 +79,7 @@ describe("evaluar — entidades protegidas", () => {
     expect(r.allow).toBe(false);
     expect(r.motivo).toContain("protegido");
   });
-  it("cliente protegido bloquea (enviar_whatsapp)", () => {
+  it("cliente protegido bloquea", () => {
     const r = evaluar(ctx({ tool: "enviar_whatsapp", toolInput: { to: "549111" }, global: { protected_clients: ["549111"] } }));
     expect(r.allow).toBe(false);
   });
@@ -80,9 +91,10 @@ describe("evaluar — horario WhatsApp", () => {
     expect(r.allow).toBe(false);
     expect(r.motivo).toContain("horario");
   });
-  it("dentro de horario permite", () => {
+  it("dentro de horario permite pero no envía sin aprobación", () => {
     const r = evaluar(ctx({ tool: "enviar_whatsapp", hora: 10, agentAutonomy: "autonomous", global: { whatsapp_allowed_hours: { from: 9, to: 21 } } }));
     expect(r.allow).toBe(true);
+    expect(r.requireApproval).toBe(true);
   });
 });
 
@@ -97,7 +109,7 @@ describe("evaluar — límites de cantidad", () => {
     expect(r.allow).toBe(false);
     expect(r.motivo).toContain("diario");
   });
-  it("tope diario global de whatsapp se aplica si no hay override", () => {
+  it("tope diario global de WhatsApp se aplica", () => {
     const r = evaluar(ctx({ tool: "enviar_whatsapp", global: { max_whatsapp_daily: 50 }, ejecutadasHoy: 50 }));
     expect(r.allow).toBe(false);
   });
@@ -122,13 +134,11 @@ describe("evaluar — reglas de precio", () => {
     expect(r.allow).toBe(false);
   });
   it("margen por debajo del mínimo bloquea", () => {
-    // precio 100, costo 90 → margen 10% < 25%
     const r = evaluar(ctx({ precioActual: 100, costoActual: 90, toolInput: { precio: 100 }, global: { min_margin_pct: 25 } }));
     expect(r.allow).toBe(false);
     expect(r.motivo).toContain("margen");
   });
   it("margen ok no bloquea", () => {
-    // precio 100, costo 50 → margen 50% ≥ 25%
     const r = evaluar(ctx({ agentAutonomy: "autonomous", precioActual: 100, costoActual: 50, toolInput: { precio: 100 }, global: { min_margin_pct: 25 } }));
     expect(r.allow).toBe(true);
   });

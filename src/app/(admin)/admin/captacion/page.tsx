@@ -962,7 +962,7 @@ export default function CaptacionPage() {
                     checked={filtrados.length > 0 && filtrados.every(p => seleccionados.includes(p.id))}
                     onChange={(e) => setSeleccionados(prev => e.target.checked
                       ? Array.from(new Set([...prev, ...filtrados.map(p => p.id)]))
-                      : prev.filter(id => !filtrados.some(p => p.id === id))}
+                      : prev.filter(id => !filtrados.some(p => p.id === id)))}
                     className="accent-indigo-600" />
                   Seleccionar los {filtrados.length} visibles
                 </label>

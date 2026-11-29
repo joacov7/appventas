@@ -85,6 +85,13 @@ const GRUPOS_RUBRO: { grupo: string; rubros: { key: string; label: string }[] }[
     ],
   },
   {
+    grupo: "Talleres y oficios especializados",
+    rubros: [
+      { key: "grabado_laser", label: "Grabado / grabado láser" },
+      { key: "carteleria", label: "Cartelería / señalética" },
+    ],
+  },
+  {
     grupo: "Empresas (clientes de personalizados)",
     rubros: [
       { key: "industria", label: "Industrias / fábricas" },
@@ -638,6 +645,24 @@ export default function CaptacionPage() {
                 Usa Google Places y consume presupuesto. Encuentra negocios públicos registrados; no garantiza detectar
                 emprendimientos informales o perfiles que solo venden por redes sociales.
               </p>
+              <div className="mt-3 pt-3 border-t border-indigo-100 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-indigo-900">Ampliar a redes públicas:</span>
+                <a
+                  href={`https://www.google.com/search?q=${encodeURIComponent(`site:instagram.com ${pConsulta.trim()} ${pZona.trim()}`)}`}
+                  target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-pink-200 bg-white px-3 py-1.5 text-xs font-medium text-pink-700 hover:bg-pink-50">
+                  <Instagram size={13} /> Buscar en Instagram
+                </a>
+                <a
+                  href={`https://www.google.com/search?q=${encodeURIComponent(`site:facebook.com ${pConsulta.trim()} ${pZona.trim()}`)}`}
+                  target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50">
+                  <Facebook size={13} /> Buscar en Facebook
+                </a>
+                <span className="w-full text-[10px] text-indigo-600">
+                  Abre resultados públicos de Google; revisá los perfiles y cargá manualmente los prospectos que correspondan.
+                </span>
+              </div>
             </div>
 
             {/* Progreso del barrido */}

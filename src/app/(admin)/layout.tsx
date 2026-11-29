@@ -98,7 +98,7 @@ function NavLinks({ pathname, rol, onNavigate }: { pathname: string; rol: string
     <nav className="flex-1 p-3 overflow-y-auto">
       {grupos.map(({ grupo, items }) => (
         <div key={grupo} className="mb-3">
-          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider px-3 mb-1">{grupo}</p>
+          <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-3 mb-1">{grupo}</p>
           <div className="space-y-0.5">
             {items.map(({ href, label, icon: Icon }) => {
               const active = pathname === href || (href !== "/admin" && pathname.startsWith(href));
@@ -109,11 +109,11 @@ function NavLinks({ pathname, rol, onNavigate }: { pathname: string; rol: string
                   onClick={onNavigate}
                   className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-colors ${
                     active
-                      ? "bg-emerald-50 text-emerald-700 font-medium"
-                      : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                      ? "bg-slate-900 text-white font-semibold"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
                   }`}
                 >
-                  <Icon size={17} className={active ? "text-emerald-600" : ""} />
+                  <Icon size={17} className={active ? "text-slate-500" : ""} />
                   {label}
                 </Link>
               );
@@ -137,10 +137,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const currentPage = NAV.find(n => n.href === pathname || (n.href !== "/admin" && pathname.startsWith(n.href)));
 
   return (
-    <div className="flex min-h-screen bg-gray-50">
+    <div className="admin-shell flex min-h-screen bg-slate-50 text-slate-900">
       {/* ── Desktop sidebar ── */}
-      <aside className="hidden md:flex w-60 bg-white border-r border-gray-100 flex-col fixed h-full z-30">
-        <div className="p-5 border-b shrink-0">
+      <aside className="hidden md:flex w-[264px] bg-white border-r border-slate-200/80 flex-col fixed h-full z-30">
+        <div className="p-5 border-b border-slate-100 shrink-0">
           <div className="flex items-center gap-2 font-bold text-gray-900">
             <Store size={20} className="text-emerald-600" />
             Regionales por Mayor Admin
@@ -198,7 +198,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </aside>
 
       {/* ── Main content ── */}
-      <div className="flex-1 flex flex-col min-w-0 md:ml-60">
+      <div className="flex-1 flex flex-col min-w-0 md:ml-[264px]">
         {/* Mobile top bar */}
         <header className="md:hidden sticky top-0 z-30 bg-white border-b px-4 py-3 flex items-center gap-3">
           <button
@@ -213,6 +213,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </header>
 
+        <header className="hidden md:flex h-[66px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-7 lg:px-9"><div><p className="text-[13px] font-semibold text-slate-900">{currentPage?.label ?? "Panel de administración"}</p><p className="text-[11px] text-slate-400">Regionales por Mayor <span className="px-1 text-slate-300">/</span> Administración</p></div><span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-500">Panel administrativo</span></header>
         <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>

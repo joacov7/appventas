@@ -162,17 +162,31 @@ export async function runAgent(def: AgentDef, autonomy: AutonomyMode): Promise<A
               );
               tel.logs.push(`📝 ${name}: orden pendiente actualizada (aq=${recoComercial.actionQueueId})`);
             } else {
-              const ins: any[] = await (prisma as any).$queryRawUnsafe(
-                `INSERT INTO action_queue (agent_id, tool, input, estado) VALUES ($1,$2,$3::jsonb,'pendiente') RETURNING id`,
-                def.id, name, JSON.stringify(input ?? {})
+              // Evita duplicar borradores idénticos si un agente vuelve a correr
+              // mientras la misma acción sigue pendiente de aprobación.
+              const payload = JSON.stringify(input ?? {});
+              const existentes: any[] = await (prisma as any).$queryRawUnsafe(
+                `SELECT id FROM action_queue
+                 WHERE agent_id = $1 AND tool = $2 AND input = $3::jsonb AND estado = 'pendiente'
+                 ORDER BY id DESC LIMIT 1`,
+                def.id, name, payload
               );
-              const aqId = ins[0]?.id != null ? Number(ins[0].id) : null;
+              const existenteId = existentes[0]?.id != null ? Number(existentes[0].id) : null;
+              const ins: any[] = existenteId == null
+                ? await (prisma as any).$queryRawUnsafe(
+                    `INSERT INTO action_queue (agent_id, tool, input, estado) VALUES ($1,$2,$3::jsonb,'pendiente') RETURNING id`,
+                    def.id, name, payload
+                  )
+                : [];
+              const aqId = existenteId ?? (ins[0]?.id != null ? Number(ins[0].id) : null);
               // Vincula 1:1 la recomendación con su orden ejecutable.
               if (recoComercial && aqId != null) {
                 await vincularAccion(recoComercial.recoId, aqId);
                 await transicionar(recoComercial.recoId, "pending_approval").catch(() => {});
               }
-              tel.logs.push(`📝 ${name} encolado en Aprobaciones${aqId ? ` (aq=${aqId})` : ""}`);
+              tel.logs.push(existenteId != null
+                ? `📝 ${name}: ya existe una propuesta pendiente (aq=${aqId})`
+                : `📝 ${name} encolado en Aprobaciones${aqId ? ` (aq=${aqId})` : ""}`);
             }
           } catch (e: any) {
             tel.logs.push(`✗ no se pudo encolar ${name}: ${e?.message ?? "error"}`);

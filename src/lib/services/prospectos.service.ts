@@ -81,17 +81,40 @@ export interface Interaccion {
   creado_en: string;
 }
 
+const TIPOS_INTERACCION = new Set(["contacto", "seguimiento", "estado", "abordaje", "nota"]);
+
+/** Sincroniza los hitos comerciales usados por el agente Seguimiento. */
 export async function registrarInteraccion(
   prospectoId: number,
   i: { tipo: string; canal?: string; detalle?: string }
-): Promise<void> {
+): Promise<boolean> {
+  if (!Number.isSafeInteger(prospectoId) || prospectoId <= 0 || !TIPOS_INTERACCION.has(i.tipo)) return false;
   try {
     await ensureSchema("captacion");
-    await (prisma as any).$executeRawUnsafe(
-      `INSERT INTO prospecto_interacciones (prospecto_id, tipo, canal, detalle) VALUES ($1,$2,$3,$4)`,
+    const rows: any[] = await (prisma as any).$queryRawUnsafe(
+      `INSERT INTO prospecto_interacciones (prospecto_id, tipo, canal, detalle)
+       SELECT id, $2, $3, $4 FROM prospectos WHERE id = $1 RETURNING id`,
       prospectoId, i.tipo, i.canal ?? null, (i.detalle ?? "").slice(0, 600) || null
     );
-  } catch { /* el historial nunca debe romper la acción principal */ }
+    if (!rows.length) return false;
+
+    if (i.tipo === "contacto") {
+      await (prisma as any).$executeRawUnsafe(
+        `UPDATE prospectos
+         SET estado = CASE WHEN estado = 'nuevo' THEN 'contactado' ELSE estado END,
+             contactado_en = COALESCE(contactado_en, now())
+         WHERE id = $1`, prospectoId
+      );
+    } else if (i.tipo === "seguimiento") {
+      await (prisma as any).$executeRawUnsafe(
+        `UPDATE prospectos
+         SET contactado_en = COALESCE(contactado_en, now()),
+             ultimo_seguimiento_en = now()
+         WHERE id = $1 AND estado <> 'descartado'`, prospectoId
+      );
+    }
+    return true;
+  } catch { return false; }
 }
 
 export async function listarInteracciones(prospectoId: number, limit = 50): Promise<Interaccion[]> {

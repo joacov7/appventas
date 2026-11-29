@@ -8,9 +8,9 @@
 // y límites globales de negocio (margen mínimo, descuento/aumento máx, productos
 // y clientes protegidos, horario de WhatsApp, topes diarios).
 //
-// TODO enforcement se valida en el backend (engine + endpoint de aprobación).
-// Nunca se confía en el frontend. Por defecto (sin config) no bloquea nada:
-// el comportamiento actual del sistema se mantiene intacto.
+// Los mensajes salientes a terceros SIEMPRE requieren aprobación humana en esta
+// etapa. La captación, análisis y preparación sí pueden automatizarse; el envío
+// se habilitará recién con controles explícitos de consentimiento y opt-out.
 
 import type { AutonomyMode } from "./types";
 
@@ -18,10 +18,10 @@ export interface ToolPolicy {
   allowed?: boolean;
   autonomy?: AutonomyMode | null;
   requires_approval?: boolean;
-  max_change_percent?: number | null; // aplicar_precio: |Δ%| máximo
-  max_items_per_run?: number | null;  // veces que la tool puede correr por ejecución
-  max_daily_actions?: number | null;  // acciones ejecutadas por día (world-facing)
-  allowed_hours?: { from: number; to: number } | null; // horario permitido [from,to)
+  max_change_percent?: number | null;
+  max_items_per_run?: number | null;
+  max_daily_actions?: number | null;
+  allowed_hours?: { from: number; to: number } | null;
 }
 
 export interface GlobalPolicy {
@@ -43,11 +43,7 @@ export interface PoliciesConfig {
 
 export const POLICIES_DEFAULT: PoliciesConfig = { global: {}, tools: {}, perAgentTool: {} };
 
-// Resuelve la política efectiva para (agente, tool): perAgentTool > tools >
-// default seguro (allowed=true, sin límites → no cambia el comportamiento).
-export function resolvePolicy(
-  cfg: PoliciesConfig, agentId: string, tool: string
-): ToolPolicy {
+export function resolvePolicy(cfg: PoliciesConfig, agentId: string, tool: string): ToolPolicy {
   const base: ToolPolicy = { allowed: true };
   const t = cfg.tools?.[tool] ?? {};
   const at = cfg.perAgentTool?.[agentId]?.[tool] ?? {};
@@ -60,10 +56,10 @@ export interface EvalContext {
   global: GlobalPolicy;
   agentAutonomy: AutonomyMode;
   toolInput: any;
-  hora: number;              // 0..23
-  ejecutadasEnRun: number;   // veces que ya corrió esta tool en la ejecución
-  ejecutadasHoy: number;     // acciones ejecutadas hoy (world-facing) de esta tool
-  precioActual?: number | null; // aplicar_precio
+  hora: number;
+  ejecutadasEnRun: number;
+  ejecutadasHoy: number;
+  precioActual?: number | null;
   costoActual?: number | null;
 }
 
@@ -78,17 +74,13 @@ function enHorario(hora: number, h?: { from: number; to: number } | null): boole
   return hora >= h.from && hora < h.to;
 }
 
-// Evalúa una acción de ESCRITURA contra la política. Fail-closed en los bloqueos
-// duros; si pasa, indica si requiere aprobación o puede ejecutarse sola.
 export function evaluar(c: EvalContext): EvalResult {
   const { resolved: p, global: g, toolInput: inp } = c;
 
-  // 1. Habilitación de la tool.
   if (p.allowed === false) {
     return { allow: false, requireApproval: true, motivo: "herramienta deshabilitada por política" };
   }
 
-  // 2. Entidades protegidas.
   const productId = inp?.productId != null ? String(inp.productId) : null;
   if (productId && (g.protected_products ?? []).includes(productId)) {
     return { allow: false, requireApproval: true, motivo: `producto protegido (${productId})` };
@@ -98,7 +90,6 @@ export function evaluar(c: EvalContext): EvalResult {
     return { allow: false, requireApproval: true, motivo: `cliente protegido (${cliente})` };
   }
 
-  // 3. Horario permitido (WhatsApp).
   if (c.tool === "enviar_whatsapp") {
     const h = p.allowed_hours ?? g.whatsapp_allowed_hours ?? null;
     if (!enHorario(c.hora, h)) {
@@ -106,12 +97,10 @@ export function evaluar(c: EvalContext): EvalResult {
     }
   }
 
-  // 4. Máximo por ejecución.
   if (p.max_items_per_run != null && c.ejecutadasEnRun >= p.max_items_per_run) {
     return { allow: false, requireApproval: true, motivo: `límite por ejecución alcanzado (${p.max_items_per_run})` };
   }
 
-  // 5. Máximo diario (world-facing).
   const dailyLimit = p.max_daily_actions
     ?? (c.tool === "enviar_whatsapp" ? g.max_whatsapp_daily
       : c.tool === "aplicar_precio" ? g.max_price_changes_daily : null);
@@ -119,7 +108,6 @@ export function evaluar(c: EvalContext): EvalResult {
     return { allow: false, requireApproval: true, motivo: `límite diario alcanzado (${dailyLimit})` };
   }
 
-  // 6. Reglas de precio (aplicar_precio).
   if (c.tool === "aplicar_precio" && c.precioActual != null && c.precioActual > 0) {
     const nuevo = Number(inp?.precio);
     if (Number.isFinite(nuevo)) {
@@ -142,9 +130,15 @@ export function evaluar(c: EvalContext): EvalResult {
     }
   }
 
-  // 7. Autonomía efectiva: la de la tool pisa la del agente; requires_approval
-  //    fuerza aprobación. Solo se ejecuta sola si queda 'autonomous'.
   const efectiva: AutonomyMode = p.autonomy ?? c.agentAutonomy;
-  const requireApproval = p.requires_approval === true || efectiva !== "autonomous";
-  return { allow: true, requireApproval };
+  // Guardarraíl incondicional: la autonomía del agente o una configuración
+  // accidental no puede enviar mensajes externos sin revisión humana.
+  const requireApproval = c.tool === "enviar_whatsapp"
+    || p.requires_approval === true
+    || efectiva !== "autonomous";
+  return {
+    allow: true,
+    requireApproval,
+    ...(c.tool === "enviar_whatsapp" ? { motivo: "el envío a terceros requiere aprobación humana" } : {}),
+  };
 }

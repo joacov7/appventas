@@ -28,6 +28,8 @@ const RUBRO_QUERY: Record<string, string> = {
   ferreteria: "ferretería",
   mascotas: "veterinaria pet shop",
   agropecuaria: "agropecuaria",
+  grabado_laser: "taller de grabado láser y grabado de metales",
+  carteleria: "taller de cartelería, señalética y letreros",
   industria: "fábrica industria",
   empresa: "empresa oficina",
   publicidad: "agencia de publicidad",

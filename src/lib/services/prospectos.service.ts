@@ -56,7 +56,7 @@ export async function buscarProspectos(opts: {
   if (rubro)       { cond.push(`rubro = $${i++}`); args.push(rubro); }
   if (conTelefono) { cond.push(`telefono IS NOT NULL AND telefono <> ''`); }
   const where = cond.length ? `WHERE ${cond.join(" AND ")}` : "";
-  args.push(limit);
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 30)));
 
   try {
     const rows: any[] = await (prisma as any).$queryRawUnsafe(
@@ -64,7 +64,7 @@ export async function buscarProspectos(opts: {
               tipo_cliente, puntos, puntaje, contactado_en, ultimo_seguimiento_en
        FROM prospectos ${where}
        ORDER BY CASE estado WHEN 'interesado' THEN 0 WHEN 'contactado' THEN 1 WHEN 'nuevo' THEN 2 ELSE 3 END,
-                puntos DESC NULLS LAST, creado_en DESC LIMIT ${i}`, ...args
+                puntos DESC NULLS LAST, creado_en DESC LIMIT ${safeLimit}`, ...args
     );
     return rows;
   } catch {

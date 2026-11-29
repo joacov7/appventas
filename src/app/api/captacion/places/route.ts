@@ -28,6 +28,8 @@ const RUBRO_QUERY: Record<string, string> = {
   ferreteria: "ferretería",
   mascotas: "veterinaria pet shop",
   agropecuaria: "agropecuaria",
+  grabado_laser: "taller de grabado láser y grabado de metales",
+  carteleria: "taller de cartelería, señalética y letreros",
   industria: "fábrica industria",
   empresa: "empresa oficina",
   publicidad: "agencia de publicidad",
@@ -56,18 +58,24 @@ export async function POST(req: NextRequest) {
 
   await ensureSchema("captacion");
 
-  const { zona, pais, rubros } = await req.json();
+  const { zona, pais, rubros, consulta } = await req.json();
   if (!zona?.trim()) return NextResponse.json({ error: "Zona (provincia o ciudad) requerida" }, { status: 400 });
   const paisFinal = (pais?.trim() || "Argentina");
   const regionCode = REGION[paisFinal.toLowerCase()];
+  const consultaFinal = typeof consulta === "string" ? consulta.trim().slice(0, 180) : "";
 
-  const claves: string[] = Array.isArray(rubros) && rubros.length ? rubros : Object.keys(RUBRO_QUERY);
-  const terminos = claves.map(k => RUBRO_QUERY[k]).filter(Boolean);
-  if (!terminos.length) return NextResponse.json({ error: "Rubros inválidos" }, { status: 400 });
+  // Búsqueda libre: permite rubros muy específicos que no existen en el catálogo
+  // OSM (p. ej. grabado láser, corte láser, impresión 3D). No se interpreta como
+  // búsqueda de personas particulares: Places devuelve establecimientos públicos.
+  const claves: string[] = Array.isArray(rubros) ? rubros : Object.keys(RUBRO_QUERY);
+  const terminos = consultaFinal
+    ? [consultaFinal]
+    : claves.map(k => RUBRO_QUERY[k]).filter(Boolean);
+  if (!terminos.length) return NextResponse.json({ error: "Escribí qué tipo de negocio querés encontrar o elegí rubros." }, { status: 400 });
 
-  // Para no pasar el límite de 60s: acotamos cuántos rubros consultamos por vez.
-  const MAX_RUBROS = 6;
-  const termsUsados = terminos.slice(0, MAX_RUBROS);
+  // Una consulta libre por ejecución; las búsquedas adicionales requieren otra
+  // ejecución y quedan sujetas al mismo control de presupuesto de Google.
+  const termsUsados = terminos.slice(0, consultaFinal ? 1 : 6);
 
   // Busca cada término dentro de la zona y junta todo, deduplicando por placeId.
   const porId = new Map<string, LugarPlaces>();
@@ -76,7 +84,7 @@ export async function POST(req: NextRequest) {
   for (const term of termsUsados) {
     try {
       const query = `${term} en ${zona.trim()}, ${paisFinal}`;
-      const lugares = await buscarLugares(query, { regionCode, maxPaginas: 2 });
+      const lugares = await buscarLugares(query, { regionCode, maxPaginas: consultaFinal ? 1 : 2 });
       for (const l of lugares) if (!porId.has(l.placeId)) porId.set(l.placeId, l);
     } catch (e: any) {
       errores++;
@@ -107,7 +115,7 @@ export async function POST(req: NextRequest) {
     let j = 1;
     for (const p of chunk) {
       values.push(`($${j++},$${j++},$${j++},$${j++},$${j++},$${j++},$${j++},$${j++},$${j++})`);
-      params.push(p.nombre, p.rubro, p.direccion, p.telefono, p.website, zonaLabel, p.lat, p.lon, `gplaces/${p.placeId}`);
+      params.push(p.nombre, consultaFinal ? `Búsqueda específica: ${consultaFinal}` : p.rubro, p.direccion, p.telefono, p.website, zonaLabel, p.lat, p.lon, `gplaces/${p.placeId}`);
     }
     await (prisma as any).$executeRawUnsafe(`
       INSERT INTO prospectos (nombre, rubro, direccion, telefono, website, provincia, lat, lon, osm_id)

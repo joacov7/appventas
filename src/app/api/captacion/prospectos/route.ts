@@ -29,6 +29,9 @@ const RUBROS: Record<string, { key: string; value: string; label: string }> = {
   ferreteria:   { key: "shop",     value: "hardware",           label: "Ferretería" },
   mascotas:     { key: "shop",     value: "pet",                label: "Mascotas" },
   agropecuaria: { key: "shop",     value: "agrarian",           label: "Agropecuaria" },
+  // ── Oficios y talleres especializados ──
+  grabado_laser: { key: "craft", value: "engraver", label: "Grabado / grabadores" },
+  carteleria:    { key: "craft", value: "signmaker", label: "Cartelería / señalética" },
   // ── B2B: clientes de personalizados / merchandising ──
   industria:    { key: "man_made", value: "works",              label: "Industrias / fábricas" },
   empresa:      { key: "office",   value: "company",            label: "Empresas / oficinas" },
@@ -216,7 +219,7 @@ export async function POST(req: NextRequest) {
   // Mapa inverso "key=value" -> label para etiquetar cada resultado
   const osmLabel = new Map<string, string>();
   for (const v of Object.values(RUBROS)) osmLabel.set(`${v.key}=${v.value}`, v.label);
-  const CLAVES_OSM = ["shop", "office", "man_made", "building"];
+  const CLAVES_OSM = ["shop", "office", "man_made", "building", "craft"];
   const etiquetaRubro = (t: any): string | null => {
     for (const k of CLAVES_OSM) {
       if (t[k] && osmLabel.has(`${k}=${t[k]}`)) return osmLabel.get(`${k}=${t[k]}`)!;

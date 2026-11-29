@@ -85,6 +85,13 @@ const GRUPOS_RUBRO: { grupo: string; rubros: { key: string; label: string }[] }[
     ],
   },
   {
+    grupo: "Talleres y oficios especializados",
+    rubros: [
+      { key: "grabado_laser", label: "Grabado / grabado láser" },
+      { key: "carteleria", label: "Cartelería / señalética" },
+    ],
+  },
+  {
     grupo: "Empresas (clientes de personalizados)",
     rubros: [
       { key: "industria", label: "Industrias / fábricas" },
@@ -115,6 +122,7 @@ export default function CaptacionPage() {
   const [pFiltro, setPFiltro] = useState("");
   const [pZona, setPZona] = useState("");
   const [pPais, setPPais] = useState("Argentina");
+  const [pConsulta, setPConsulta] = useState("");
   const [pRubros, setPRubros] = useState<string[]>(["regaleria", "tabaqueria", "bazar"]);
   const [pBuscando, setPBuscando] = useState(false);
   const [pMsg, setPMsg] = useState("");
@@ -132,6 +140,9 @@ export default function CaptacionPage() {
   const [pSoloContacto, setPSoloContacto] = useState(false);
   const [pSoloCelular, setPSoloCelular] = useState(false);
   const [pPuntajeFiltro, setPPuntajeFiltro] = useState("");
+  const [seleccionados, setSeleccionados] = useState<number[]>([]);
+  const [estadoLote, setEstadoLote] = useState(false);
+  const [mensajeLote, setMensajeLote] = useState("");
 
   // Paginado: trae de a PAGINA filas; "Cargar más" apila la siguiente tanda.
   const PAGINA = 200;
@@ -206,6 +217,31 @@ export default function CaptacionPage() {
     } catch {
       setPMsg("Error de conexión");
     } finally { setGBuscando(false); cargarPresupuesto(); }
+  }
+
+  // Búsqueda libre para rubros específicos que no están en el catálogo.
+  async function buscarEspecificos() {
+    if (!pZona.trim()) { setPMsg("Escribí una provincia o ciudad"); return; }
+    if (!pConsulta.trim()) { setPMsg("Describí qué tipo de negocio querés encontrar"); return; }
+    setGBuscando(true); setPMsg("");
+    try {
+      const res = await fetch("/api/captacion/places", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", consulta: pConsulta.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setPMsg(data.error ?? "Error en la búsqueda específica"); return; }
+      if (!data.total) { setPMsg(data.error ?? "No se encontraron resultados"); return; }
+      setPMsg(`Búsqueda específica: se guardaron ${data.total} resultados en ${pZona.trim()} (${data.con_telefono} con teléfono).`);
+      await fetch("/api/captacion/puntuar", { method: "POST" }).catch(() => {});
+      verZona(pZona.trim());
+    } catch {
+      setPMsg("Error de conexión");
+    } finally {
+      setGBuscando(false);
+      cargarPresupuesto();
+    }
   }
 
   // Presupuesto de Google Places (gasto del mes y límite).
@@ -376,6 +412,35 @@ export default function CaptacionPage() {
       body: JSON.stringify({ estado }),
     });
     setProspectos((prev) => prev.map((p) => p.id === id ? { ...p, estado } : p));
+  }
+
+  function toggleSeleccion(id: number) {
+    setSeleccionados(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  }
+
+  async function cambiarEstadoLote(estado: string, ids: number[]) {
+    const unicos = Array.from(new Set(ids)).filter(id => prospectos.some(p => p.id === id));
+    if (!unicos.length || estadoLote) return;
+    if (!confirm(`Cambiar ${unicos.length} prospecto(s) a "${estado}"? No se enviarán mensajes.`)) return;
+    setEstadoLote(true);
+    setMensajeLote("");
+    const correctos: number[] = [];
+    const fallidos: number[] = [];
+    try {
+      for (const id of unicos) {
+        try {
+          const r = await fetch(`/api/captacion/prospectos/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ estado }),
+          });
+          if (r.ok) correctos.push(id); else fallidos.push(id);
+        } catch { fallidos.push(id); }
+      }
+      if (correctos.length) setProspectos(prev => prev.map(p => correctos.includes(p.id) ? { ...p, estado } : p));
+      setSeleccionados(prev => prev.filter(id => !correctos.includes(id)));
+      setMensajeLote(`${correctos.length} actualizado(s)${fallidos.length ? `; ${fallidos.length} con error (siguen seleccionados)` : ""}.`);
+    } finally { setEstadoLote(false); }
   }
 
   async function delProspecto(id: number) {
@@ -580,6 +645,55 @@ export default function CaptacionPage() {
                   title="Recorre todas las ciudades de la provincia con OSM (gratis)">
                   <Store size={16} /> Barrer provincia
                 </button>
+              </div>
+            </div>
+
+            {/* Búsqueda libre para nichos y oficios específicos */}
+            <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
+              <div className="flex items-center gap-2 mb-1">
+                <Search size={15} className="text-indigo-600" />
+                <p className="text-sm font-semibold text-indigo-900">Buscar un rubro específico</p>
+              </div>
+              <p className="text-xs text-indigo-800 mb-2">
+                Escribílo como lo buscarías en Google. Ej.: talleres de grabado láser, corte láser, impresión 3D,
+                fabricantes de mates personalizados o empresas que compran regalos corporativos.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  value={pConsulta}
+                  onChange={(e) => setPConsulta(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && buscarEspecificos()}
+                  maxLength={180}
+                  className="flex-1 border border-indigo-200 rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-400 bg-white"
+                  placeholder="Ej.: emprendedores y talleres de grabado láser"
+                />
+                <button onClick={buscarEspecificos} disabled={pBuscando || gBuscando || !!barrido || !pConsulta.trim()}
+                  className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-4 py-2.5 rounded-xl text-sm font-medium">
+                  {gBuscando ? <RefreshCw size={15} className="animate-spin" /> : <Search size={15} />}
+                  Buscar específico (Google)
+                </button>
+              </div>
+              <p className="text-[11px] text-indigo-700 mt-2">
+                Usa Google Places y consume presupuesto. Encuentra negocios públicos registrados; no garantiza detectar
+                emprendimientos informales o perfiles que solo venden por redes sociales.
+              </p>
+              <div className="mt-3 pt-3 border-t border-indigo-100 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-indigo-900">Ampliar a redes públicas:</span>
+                <a
+                  href={`https://www.google.com/search?q=${encodeURIComponent(`site:instagram.com ${pConsulta.trim()} ${pZona.trim()}`)}`}
+                  target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-pink-200 bg-white px-3 py-1.5 text-xs font-medium text-pink-700 hover:bg-pink-50">
+                  <Instagram size={13} /> Buscar en Instagram
+                </a>
+                <a
+                  href={`https://www.google.com/search?q=${encodeURIComponent(`site:facebook.com ${pConsulta.trim()} ${pZona.trim()}`)}`}
+                  target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50">
+                  <Facebook size={13} /> Buscar en Facebook
+                </a>
+                <span className="w-full text-[10px] text-indigo-600">
+                  Abre resultados públicos de Google; revisá los perfiles y cargá manualmente los prospectos que correspondan.
+                </span>
               </div>
             </div>
 
@@ -842,10 +956,36 @@ export default function CaptacionPage() {
                   ) : null;
                 })()}
               </div>
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2">
+                <label className="flex items-center gap-2 text-xs text-gray-700">
+                  <input type="checkbox"
+                    checked={filtrados.length > 0 && filtrados.every(p => seleccionados.includes(p.id))}
+                    onChange={(e) => setSeleccionados(prev => e.target.checked
+                      ? Array.from(new Set([...prev, ...filtrados.map(p => p.id)]))
+                      : prev.filter(id => !filtrados.some(p => p.id === id)))}
+                    className="accent-indigo-600" />
+                  Seleccionar los {filtrados.length} visibles
+                </label>
+                <span className="text-xs text-gray-500">{seleccionados.filter(id => filtrados.some(p => p.id === id)).length} seleccionado(s)</span>
+                <select defaultValue="" disabled={!seleccionados.length || estadoLote}
+                  onChange={(e) => { const estado = e.target.value; if (estado) cambiarEstadoLote(estado, seleccionados.filter(id => filtrados.some(p => p.id === id))); e.target.value = ""; }}
+                  className="ml-auto border rounded-lg bg-white px-2 py-1.5 text-xs disabled:opacity-50">
+                  <option value="">Cambiar estado seleccionado…</option>
+                  {ESTADOS.map(e => <option key={e} value={e}>{e}</option>)}
+                </select>
+                {seleccionados.length > 0 && <button onClick={() => setSeleccionados([])} disabled={estadoLote}
+                  className="text-xs text-gray-500 hover:text-gray-800 disabled:opacity-50">Limpiar selección</button>}
+                {estadoLote && <span className="text-xs text-indigo-600">Actualizando…</span>}
+                {mensajeLote && <span className="w-full text-xs text-gray-600">{mensajeLote}</span>}
+              </div>
               {[...filtrados].sort((a, b) => (b.puntos ?? prioridadProspecto(b)) - (a.puntos ?? prioridadProspecto(a))).map((p) => (
                 <div key={p.id} className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
                   <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      <input type="checkbox" checked={seleccionados.includes(p.id)}
+                        onChange={() => toggleSeleccion(p.id)} aria-label={`Seleccionar ${p.nombre}`}
+                        className="mt-1 accent-indigo-600 shrink-0" />
+                      <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         {p.puntaje && (
                           <span title={`${p.puntos ?? 0} puntos`}
@@ -1007,6 +1147,7 @@ export default function CaptacionPage() {
                           </div>
                         )}
                       </div>
+                    </div>
                     </div>
                     <div className="flex flex-col items-end gap-2 shrink-0">
                       <select

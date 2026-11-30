@@ -221,7 +221,7 @@ function CheckoutContent() {
       sessionStorage.setItem("checkout_email", data.email);
 
       clearCart();
-      window.location.href = process.env.NODE_ENV === "production" ? initPoint : (sandboxInitPoint ?? initPoint);
+      window.location.assign(process.env.NODE_ENV === "production" ? initPoint : (sandboxInitPoint ?? initPoint));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error inesperado");
     } finally {

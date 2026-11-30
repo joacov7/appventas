@@ -23,12 +23,13 @@ export function ProductCard({ product }: ProductCardProps) {
   const { modoMayorista } = useStoreFlags();
 
   const mainVariant = product.variants[0];
-  const minPrice = Math.min(...product.variants.map((v) => v.price));
+  const prices = product.variants.map((v) => v.price).filter((price) => Number.isFinite(price) && price > 0);
+  const minPrice = prices.length > 0 ? Math.min(...prices) : null;
   const hasStock = product.variants.some((v) => v.stock > 0);
-  const minStock = Math.min(...product.variants.filter((v) => v.stock > 0).map((v) => v.stock));
+  const minStock = product.variants.filter((v) => v.stock > 0).reduce((min, v) => Math.min(min, v.stock), Infinity);
   const isLowStock = hasStock && minStock <= LOW_STOCK_THRESHOLD;
   const mainImage = product.imageUrls[0] ?? "/images/placeholder.png";
-  const cuotas = formatCuotas(minPrice);
+  const cuotas = minPrice !== null ? formatCuotas(minPrice) : null;
 
   function handleAddToCart(e: React.MouseEvent) {
     e.preventDefault();
@@ -101,12 +102,12 @@ export function ProductCard({ product }: ProductCardProps) {
           <div className="flex items-center justify-between">
             <p className="text-lg font-bold text-emerald-700">
               {product.variants.length > 1 && "Desde "}
-              {formatPrice(minPrice)}
+              {minPrice !== null ? formatPrice(minPrice) : "Consultar precio"}
             </p>
             <Button
               size="sm"
               onClick={handleAddToCart}
-              disabled={!hasStock}
+              disabled={!hasStock || !mainVariant}
               aria-label={`Agregar ${product.name} al carrito`}
             >
               <ShoppingCart size={15} />

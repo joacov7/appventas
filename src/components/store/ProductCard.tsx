@@ -22,7 +22,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const viewers = useViewers(product.id);
   const { modoMayorista } = useStoreFlags();
 
-  const mainVariant = product.variants[0];
+  const mainVariant = product.variants.find((variant) => variant.stock > 0) ?? product.variants[0];
   const prices = product.variants.map((v) => v.price).filter((price) => Number.isFinite(price) && price > 0);
   const minPrice = prices.length > 0 ? Math.min(...prices) : null;
   const hasStock = product.variants.some((v) => v.stock > 0);
@@ -74,7 +74,9 @@ export function ProductCard({ product }: ProductCardProps) {
         {/* Sin stock overlay */}
         {!hasStock && (
           <div className="absolute inset-0 bg-white/70 flex items-center justify-center">
-            <Badge variant="danger">Sin stock</Badge>
+            <Badge variant={product.variants.length > 0 ? "danger" : "warning"}>
+              {product.variants.length > 0 ? "Sin stock" : "Consultar disponibilidad"}
+            </Badge>
           </div>
         )}
 

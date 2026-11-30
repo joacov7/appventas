@@ -74,6 +74,18 @@ export async function POST(req: NextRequest) {
       emailPedido = ses.email;
     }
 
+    // Una compra de invitado debe poder generar su credencial de pago.
+    // Evita crear órdenes huérfanas si falta el secreto o el email.
+    if (!session?.user?.id && !esMayorista) {
+      if (!emailPedido) {
+        return NextResponse.json({ error: "Ingresá un email para continuar con el pago." }, { status: 400 });
+      }
+      if (!process.env.AUTH_SECRET && !process.env.NEXTAUTH_SECRET) {
+        console.error("[ORDER_ERROR] Falta AUTH_SECRET/NEXTAUTH_SECRET para pagos de invitados");
+        return NextResponse.json({ error: "El pago como invitado no está disponible temporalmente. Iniciá sesión o contactá al comercio." }, { status: 503 });
+      }
+    }
+
     const variantIds = [...new Set(body.items.map((i) => i.variantId))];
     const variants = await prisma.productVariant.findMany({
       where: { id: { in: variantIds }, active: true },

@@ -369,7 +369,7 @@ function CatalogPreview({ cfg, products, tipo }: { cfg: CatalogConfig; products:
           <h2 className="text-xl font-bold mb-6" style={{ color: cfg.colorPrincipal }}>
             {tipo === "usa" ? "Our Products" : "Nuestros Productos"}
           </h2>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {selected.map((p) => <ProductCard key={p.id} p={p} cfg={cfg} tipo={tipo} />)}
           </div>
         </div>
@@ -1090,16 +1090,23 @@ export default function CatalogosPage() {
         </button>
       </div>
 
-      <div className="flex gap-6">
+      <div className="flex flex-col lg:flex-row gap-4 lg:gap-6">
+        {/* Navegación móvil */}
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-gray-100 p-1 lg:hidden">
+          {panelBtn("config", "Configurar", Settings)}
+          {panelBtn("products", "Productos", Package)}
+          {panelBtn("preview", "Vista previa", Eye)}
+        </div>
+
         {/* Left panel */}
-        <div className="w-80 shrink-0 space-y-4">
+        <div className={`${activePanel === "preview" ? "hidden" : ""} w-full lg:block lg:w-80 lg:shrink-0 space-y-4`}>
           {/* Panel switcher */}
-          <div className="bg-gray-100 rounded-xl p-1 flex gap-1">
+          <div className="hidden lg:flex bg-gray-100 rounded-xl p-1 gap-1">
             {panelBtn("config", "Configurar", Settings)}
             {panelBtn("products", "Productos", Package)}
           </div>
 
-          <div className="bg-white rounded-2xl border p-4 max-h-[calc(100vh-280px)] overflow-y-auto">
+          <div className="bg-white rounded-2xl border p-3 sm:p-4 lg:max-h-[calc(100vh-280px)] overflow-y-auto">
             {activePanel === "config" && <ConfigPanel cfg={cfg} onChange={setCfg} products={products} />}
             {activePanel === "products" && (
               loading ? <p className="text-sm text-gray-400 py-4 text-center">Cargando productos...</p>
@@ -1137,7 +1144,7 @@ export default function CatalogosPage() {
         </div>
 
         {/* Preview */}
-        <div className="flex-1 min-w-0">
+        <div className={`${activePanel === "preview" ? "" : "hidden"} min-w-0 flex-1 lg:block`}>
           <div className="flex items-center justify-between mb-3">
             <p className="text-sm font-medium text-gray-700 flex items-center gap-1.5">
               <Eye size={15} className="text-gray-400" /> Vista previa

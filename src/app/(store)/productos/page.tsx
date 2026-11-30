@@ -23,7 +23,7 @@ const ORDEN: Record<string, string> = {
 async function getPageIds(opts: { category?: string; search?: string; sort?: string; page: number }) {
   const { prisma } = await import("@/lib/prisma");
   const where: string[] = [`p.active = true`];
-  const args: any[] = [];
+  const args: (string)[] = [];
   if (opts.category) { args.push(opts.category); where.push(`c.slug = $${args.length}`); }
   if (opts.search) {
     args.push(`%${opts.search}%`);
@@ -33,7 +33,7 @@ async function getPageIds(opts: { category?: string; search?: string; sort?: str
   const orderSql = ORDEN[opts.sort ?? "destacados"] ?? ORDEN.destacados;
   const offset = (opts.page - 1) * PAGE_SIZE;
 
-  const rows: any[] = await (prisma as any).$queryRawUnsafe(
+  const rows = await prisma.$queryRawUnsafe<{ id: string }[]>(
     `SELECT p.id
      FROM products p
      LEFT JOIN categories c ON c.id = p."categoryId"
@@ -44,7 +44,7 @@ async function getPageIds(opts: { category?: string; search?: string; sort?: str
      LIMIT ${PAGE_SIZE} OFFSET ${offset}`,
     ...args
   );
-  const totalRows: any[] = await (prisma as any).$queryRawUnsafe(
+  const totalRows = await prisma.$queryRawUnsafe<{ total: number }[]>(
     `SELECT COUNT(DISTINCT p.id)::int AS total
      FROM products p
      LEFT JOIN categories c ON c.id = p."categoryId"

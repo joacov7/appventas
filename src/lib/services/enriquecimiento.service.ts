@@ -99,10 +99,13 @@ export async function enriquecerLote(limit = 10): Promise<ResultadoEnriquecer> {
 
       let email: string | null = null;
       let ig: string | null = null;
-      let fb: string | null = null;\n      const textos: string[] = [];
+      let fb: string | null = null;
+      const textos: string[] = [];
 
       const home = await bajarHtml(url);
       if (home) {
+        const textoHome = extraerTextoVisible(home);
+        if (textoHome) textos.push(textoHome);
         email = extraerEmail(home, dominio);
         const mIg = home.match(IG_RE);
         if (mIg) ig = `https://instagram.com/${mIg[1].replace(/\/$/, "")}`;
@@ -114,7 +117,11 @@ export async function enriquecerLote(limit = 10): Promise<ResultadoEnriquecer> {
           const contacto = linkContacto(home, url);
           if (contacto) {
             const html2 = await bajarHtml(contacto);
-            if (html2) {\n              email = extraerEmail(html2, dominio);\n              const textoContacto = extraerTextoVisible(html2);\n              if (textoContacto) textos.push(textoContacto.slice(0, 4000));\n            }
+            if (html2) {
+              email = extraerEmail(html2, dominio);
+              const textoContacto = extraerTextoVisible(html2);
+              if (textoContacto) textos.push(textoContacto.slice(0, 4000));
+            }
           }
         }
       }
@@ -127,9 +134,10 @@ export async function enriquecerLote(limit = 10): Promise<ResultadoEnriquecer> {
            email = COALESCE(email, $1),
            instagram = COALESCE(instagram, $2),
            facebook = COALESCE(facebook, $3),
+           evidencia = jsonb_set(COALESCE(evidencia, '{}'::jsonb), '{textos}', to_jsonb($4::text[]), true),
            enriquecido_en = now()
-         WHERE id = $4`,
-        email, ig, fb, Number(p.id)
+         WHERE id = $5`,
+        email, ig, fb, textos, Number(p.id)
       );
     }));
   }

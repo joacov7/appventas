@@ -400,7 +400,7 @@ export async function computarRespuesta(waId: string, texto: string, esPrimerCon
   // Las palabras clave siguen funcionando aunque cambie el orden del menú.
   if (REGALOS_TRIGGERS.test(text)) {
     await setSegmento(waId, "empresarial");
-    const pref = esPrimerContacto && !esSaludo ? `${R(textos.bienvenida)}\\n\\n` : "";
+    const pref = esPrimerContacto && !esSaludo ? `${R(textos.bienvenida)}\n\n` : "";
     return `${pref}${R(textos.regalos)}`;
   }
 

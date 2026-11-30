@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHmac, timingSafeEqual } from "crypto";
 import { getMpPreference } from "@/lib/mercadopago";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
@@ -6,7 +7,18 @@ import { z } from "zod";
 
 const bodySchema = z.object({
   orderId: z.string().min(1),
+  paymentToken: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
 });
+
+function isValidGuestPaymentToken(orderId: string, email: string, token?: string): boolean {
+  const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+  if (!secret || !token) return false;
+  const expected = createHmac("sha256", secret)
+    .update(`guest-payment:${orderId}:${email.trim().toLowerCase()}`)
+    .digest();
+  const received = Buffer.from(token, "hex");
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -30,9 +42,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Orden no encontrada" }, { status: 404 });
     }
 
-    // Solo el dueño de la orden o un admin pueden pagar
-    if (order.userId && order.userId !== session?.user?.id) {
-      return NextResponse.json({ error: "Sin autorización" }, { status: 403 });
+    // Las órdenes de usuarios requieren sesión del titular.
+    if (order.userId) {
+      if (order.userId !== session?.user?.id) {
+        return NextResponse.json({ error: "Sin autorización" }, { status: 403 });
+      }
+    } else if (!order.guestEmail || !isValidGuestPaymentToken(order.id, order.guestEmail, body.paymentToken)) {
+      // Un orderId por sí solo no habilita a generar una preferencia de pago.
+      return NextResponse.json({ error: "Credencial de pago inválida" }, { status: 403 });
     }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL!;

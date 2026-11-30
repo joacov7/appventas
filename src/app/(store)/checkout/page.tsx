@@ -139,7 +139,7 @@ function CheckoutContent() {
       }
       const order = await orderRes.json();
       fetch("/api/ordenes/notificar", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: order.id }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: order.id, paymentToken: order.paymentToken }),
       }).catch(() => {});
       clearCart();
       router.push(`/checkout/gracias?id=${order.id}`);

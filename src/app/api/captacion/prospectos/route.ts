@@ -120,7 +120,7 @@ function buildQuery(ambito: Ambito, seleccionados: { key: string; value: string 
     .join("\n      ");
   const encabezado = ambito.kind === "area" ? `area(${ambito.areaId})->.z;` : "";
   return `
-    [out:json][timeout:60];
+    [out:json][timeout:20];
     ${encabezado}
     (
       ${clausulas}
@@ -244,7 +244,12 @@ export async function POST(req: NextRequest) {
   let data: any = null;
   let lastStatus = 0;
   let lastErr = "";
+  // Presupuesto total para Overpass: evita consumir los 60s de la función
+  // probando tres mirrors que pueden quedar esperando ante consultas pesadas.
+  const overpassDeadline = Date.now() + 36000;
   for (const endpoint of ENDPOINTS) {
+    const remaining = overpassDeadline - Date.now();
+    if (remaining < 2500) break;
     try {
       const res = await fetch(endpoint, {
         method: "POST",
@@ -254,11 +259,11 @@ export async function POST(req: NextRequest) {
           "User-Agent": "AppVentas/1.0 (prospector; contacto tienda)",
         },
         body,
-        signal: AbortSignal.timeout(50000),
+        signal: AbortSignal.timeout(Math.min(12000, remaining)),
       });
       if (res.ok) { data = await res.json(); break; }
       lastStatus = res.status;
-      // 429/504/502/406: probar siguiente mirror
+      // 429/504/502/406: probar el siguiente mirror dentro del presupuesto.
     } catch (e: any) {
       lastErr = e?.message ?? "error";
     }

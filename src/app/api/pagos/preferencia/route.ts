@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
 
       if (existing?.mpPreferenceId) {
         // Si no se puede recuperar la preferencia, no crear otra: evita duplicar cobros.
-        const previous = await getMpPreference().get({ id: existing.mpPreferenceId });
+        const previous = await getMpPreference().get({ preferenceId: existing.mpPreferenceId });
         if (!previous.init_point && !previous.sandbox_init_point) {
           throw new Error("PREFERENCE_RECOVERY_FAILED");
         }

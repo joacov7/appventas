@@ -57,64 +57,101 @@ export async function POST(req: NextRequest) {
     }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL!;
+    if (!appUrl) {
+      return NextResponse.json({ error: "La tienda no tiene configurada la URL de retorno." }, { status: 503 });
+    }
 
-    const preference = await getMpPreference().create({
-      body: {
-        external_reference: order.id,
-        items: [
-          ...order.items.map((item) => ({
-            id: item.variantId,
-            title: `${item.product.name} - ${item.variant.name}`,
-            quantity: item.quantity,
-            unit_price: Number(item.unitPrice),
-            currency_id: "ARS" as const,
-            picture_url: item.product.imageUrls[0] ?? undefined,
-          })),
-          ...(Number(order.shippingCost) > 0
-            ? [{
-                id: "shipping",
-                title: "Costo de envío",
-                quantity: 1,
-                unit_price: Number(order.shippingCost),
-                currency_id: "ARS" as const,
-              }]
-            : []),
-        ],
-        back_urls: {
-          success: `${appUrl}/checkout/exito`,
-          pending: `${appUrl}/checkout/pendiente`,
-          failure: `${appUrl}/checkout/fallo`,
+    // Serializar los reintentos por orden para reutilizar la preferencia pendiente.
+    const result = await prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRawUnsafe<{ id: string; status: string }[]>(
+        `SELECT id, status FROM orders WHERE id = $1 FOR UPDATE`,
+        order.id
+      );
+      if (!locked[0] || locked[0].status !== "PENDING") {
+        throw new Error("ORDER_NOT_PENDING");
+      }
+
+      const existing = await tx.transaction.findFirst({
+        where: {
+          orderId: order.id,
+          status: "PENDING",
+          mpPreferenceId: { not: null },
         },
-        auto_return: "approved",
-        notification_url: `${appUrl}/api/pagos/webhook`,
-        payer: session?.user?.email
-          ? { email: session.user.email }
-          : order.guestEmail
-          ? { email: order.guestEmail }
-          : undefined,
-        metadata: { order_id: order.id },
-      },
+        orderBy: { createdAt: "desc" },
+      });
+
+      if (existing?.mpPreferenceId) {
+        // Si no se puede recuperar la preferencia, no crear otra: evita duplicar cobros.
+        const previous = await getMpPreference().get({ id: existing.mpPreferenceId });
+        if (!previous.init_point && !previous.sandbox_init_point) {
+          throw new Error("PREFERENCE_RECOVERY_FAILED");
+        }
+        return {
+          preferenceId: existing.mpPreferenceId,
+          initPoint: previous.init_point,
+          sandboxInitPoint: previous.sandbox_init_point,
+        };
+      }
+
+      const preference = await getMpPreference().create({
+        body: {
+          external_reference: order.id,
+          items: [
+            ...order.items.map((item) => ({
+              id: item.variantId,
+              title: `${item.product.name} - ${item.variant.name}`,
+              quantity: item.quantity,
+              unit_price: Number(item.unitPrice),
+              currency_id: "ARS" as const,
+              picture_url: item.product.imageUrls[0] ?? undefined,
+            })),
+            ...(Number(order.shippingCost) > 0
+              ? [{
+                  id: "shipping",
+                  title: "Costo de envío",
+                  quantity: 1,
+                  unit_price: Number(order.shippingCost),
+                  currency_id: "ARS" as const,
+                }]
+              : []),
+          ],
+          back_urls: {
+            success: `${appUrl}/checkout/exito`,
+            pending: `${appUrl}/checkout/pendiente`,
+            failure: `${appUrl}/checkout/fallo`,
+          },
+          auto_return: "approved",
+          notification_url: `${appUrl}/api/pagos/webhook`,
+          payer: session?.user?.email
+            ? { email: session.user.email }
+            : order.guestEmail
+            ? { email: order.guestEmail }
+            : undefined,
+          metadata: { order_id: order.id },
+        },
+      });
+
+      if (!preference.id || (!preference.init_point && !preference.sandbox_init_point)) {
+        throw new Error("PREFERENCE_CREATE_INCOMPLETE");
+      }
+
+      await tx.transaction.create({
+        data: {
+          orderId: order.id,
+          mpPreferenceId: preference.id,
+          mpExternalRef: order.id,
+          status: "PENDING",
+        },
+      });
+
+      return {
+        preferenceId: preference.id,
+        initPoint: preference.init_point,
+        sandboxInitPoint: preference.sandbox_init_point,
+      };
     });
 
-    // Guardar el preference_id en la transacción
-    await prisma.transaction.upsert({
-      where: { mpPreferenceId: preference.id } as never,
-      create: {
-        orderId: order.id,
-        mpPreferenceId: preference.id ?? null,
-        mpExternalRef: order.id,
-        status: "PENDING",
-      },
-      update: {
-        mpPreferenceId: preference.id ?? null,
-      },
-    });
-
-    return NextResponse.json({
-      preferenceId: preference.id,
-      initPoint: preference.init_point,
-      sandboxInitPoint: preference.sandbox_init_point,
-    });
+    return NextResponse.json(result);
   } catch (error) {
     console.error("[PREFERENCE_ERROR]", error);
     if (error instanceof z.ZodError) {

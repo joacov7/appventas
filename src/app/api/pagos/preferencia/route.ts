@@ -40,14 +40,25 @@ export async function POST(req: NextRequest) {
     const preference = await getMpPreference().create({
       body: {
         external_reference: order.id,
-        items: order.items.map((item) => ({
-          id: item.variantId,
-          title: `${item.product.name} - ${item.variant.name}`,
-          quantity: item.quantity,
-          unit_price: Number(item.unitPrice),
-          currency_id: "ARS",
-          picture_url: item.product.imageUrls[0] ?? undefined,
-        })),
+        items: [
+          ...order.items.map((item) => ({
+            id: item.variantId,
+            title: `${item.product.name} - ${item.variant.name}`,
+            quantity: item.quantity,
+            unit_price: Number(item.unitPrice),
+            currency_id: "ARS" as const,
+            picture_url: item.product.imageUrls[0] ?? undefined,
+          })),
+          ...(Number(order.shippingCost) > 0
+            ? [{
+                id: "shipping",
+                title: "Costo de envío",
+                quantity: 1,
+                unit_price: Number(order.shippingCost),
+                currency_id: "ARS" as const,
+              }]
+            : []),
+        ],
         back_urls: {
           success: `${appUrl}/checkout/exito`,
           pending: `${appUrl}/checkout/pendiente`,

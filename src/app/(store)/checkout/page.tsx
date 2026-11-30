@@ -195,11 +195,17 @@ function CheckoutContent() {
       const prefRes = await fetch("/api/pagos/preferencia", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: order.id }),
+        body: JSON.stringify({ orderId: order.id, paymentToken: order.paymentToken }),
       });
 
-      if (!prefRes.ok) throw new Error("Error al crear preferencia de pago");
+      if (!prefRes.ok) {
+        const preferenceError = await prefRes.json().catch(() => null);
+        throw new Error(preferenceError?.error ?? "No se pudo iniciar el pago. Tu orden quedó creada; podés reintentar sin volver a cargar el carrito.");
+      }
       const { initPoint, sandboxInitPoint } = await prefRes.json();
+      if (!initPoint && !sandboxInitPoint) {
+        throw new Error("Mercado Pago no devolvió un enlace de pago. Tu orden quedó creada; podés reintentar.");
+      }
 
       // mark abandoned cart as converted
       fetch("/api/carritos-abandonados", {

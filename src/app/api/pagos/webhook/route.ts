@@ -106,8 +106,8 @@ export async function POST(req: NextRequest) {
       MP_STATUS_MAP[mpStatus] ?? "PENDING";
     const orderStatus: OrderStatus = ORDER_STATUS_MAP[transactionStatus];
 
-    // El cambio de estado es atómico e idempotente: una notificación repetida
-    // no vuelve a descontar stock ni dispara otra confirmación.
+    // El procesamiento del pago y el descuento de stock se confirman juntos.
+    // Una notificación repetida o atrasada nunca revierte un pago aprobado.
     const shouldProcessApproved = await prisma.$transaction(async (tx) => {
       await tx.transaction.upsert({
         where: { mpPaymentId: String(paymentId) },
@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
           statusDetail: payment.status_detail ?? null,
           paymentMethodId: payment.payment_method_id ?? null,
           paymentTypeId: payment.payment_type_id ?? null,
-          amount: payment.transaction_amount ? String(payment.transaction_amount) : null,
+          amount: payment.transaction_amount != null ? String(payment.transaction_amount) : null,
           rawResponse: payment as object,
         },
         update: {
@@ -128,36 +128,65 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      const storedTransaction = await tx.transaction.findUnique({
+        where: { mpPaymentId: String(paymentId) },
+        select: { orderId: true, status: true },
+      });
+      if (!storedTransaction || storedTransaction.orderId !== externalRef) {
+        throw new Error("PAYMENT_ORDER_MISMATCH");
+      }
+
+      // Los estados APPROVED y REFUNDED son terminales para notificaciones
+      // tardías; un evento pending/rejected no puede hacer retroceder la orden.
+      if (storedTransaction.status === "APPROVED" || storedTransaction.status === "REFUNDED") {
+        return false;
+      }
+
       const transition = await tx.transaction.updateMany({
-        where: { mpPaymentId: String(paymentId), status: { not: transactionStatus } },
+        where: {
+          mpPaymentId: String(paymentId),
+          orderId: externalRef,
+          status: { notIn: ["APPROVED", "REFUNDED"] },
+        },
         data: {
           status: transactionStatus,
           statusDetail: payment.status_detail ?? null,
           paymentMethodId: payment.payment_method_id ?? null,
           paymentTypeId: payment.payment_type_id ?? null,
-          amount: payment.transaction_amount ? String(payment.transaction_amount) : null,
+          amount: payment.transaction_amount != null ? String(payment.transaction_amount) : null,
         },
       });
 
-      await tx.order.update({ where: { id: externalRef }, data: { status: orderStatus } });
+      if (transition.count !== 1) return false;
 
-      if (transactionStatus !== "APPROVED" || transition.count !== 1) return false;
-
-      const orderForStock = await tx.order.findUnique({
-        where: { id: externalRef },
-        include: { items: true },
-      });
-      if (!orderForStock) return false;
-
-      for (const item of orderForStock.items) {
-        await tx.productVariant.update({
-          where: { id: item.variantId },
-          data: { stock: { decrement: item.quantity } },
+      if (transactionStatus === "APPROVED") {
+        const orderForStock = await tx.order.findUnique({
+          where: { id: externalRef },
+          include: { items: true },
         });
-      }
-      return true;
-    });
+        if (!orderForStock) throw new Error("ORDER_NOT_FOUND");
 
+        // UPDATE condicional: nunca deja que el stock quede negativo.
+        // Si un artículo no alcanza, se revierte toda la transacción,
+        // incluida la transición del pago a APPROVED.
+        for (const item of orderForStock.items) {
+          const stockUpdate = await tx.productVariant.updateMany({
+            where: { id: item.variantId, stock: { gte: item.quantity } },
+            data: { stock: { decrement: item.quantity } },
+          });
+          if (stockUpdate.count !== 1) {
+            throw new Error("INSUFFICIENT_STOCK");
+          }
+        }
+      }
+
+      await tx.order.update({
+        where: { id: externalRef },
+        data: { status: orderStatus },
+      });
+
+      return transactionStatus === "APPROVED";
+    });
     // Sólo la primera transición a APPROVED dispara la confirmación.
     if (shouldProcessApproved) {
       const order = await prisma.order.findUnique({
@@ -207,8 +236,15 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ received: true });
   } catch (error) {
+    if (error instanceof Error && error.message === "INSUFFICIENT_STOCK") {
+      console.error("[WEBHOOK_CRITICAL] Pago aprobado pero stock insuficiente; requiere revisión manual.");
+      return NextResponse.json({ received: true });
+    }
+    if (error instanceof Error && error.message === "PAYMENT_ORDER_MISMATCH") {
+      console.error("[WEBHOOK_SECURITY] El payment ID ya está asociado a otra orden.");
+      return NextResponse.json({ received: true });
+    }
     console.error("[WEBHOOK_ERROR]", error);
-    // Siempre devolver 200 para que MP no reintente indefinidamente
     return NextResponse.json({ received: true });
   }
 }

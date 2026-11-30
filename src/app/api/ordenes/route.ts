@@ -30,37 +30,29 @@ const shippingSchema = z.object({
 });
 
 const createOrderSchema = z.object({
-  items: z
-    .array(
-      z.object({
-        variantId: z.string(),
-        quantity: z.number().int().positive(),
-        unitPrice: z.number().nonnegative(),
-      })
-    )
-    .min(1),
+  items: z.array(z.object({
+    variantId: z.string().min(1),
+    quantity: z.number().int().positive(),
+    unitPrice: z.number().nonnegative(),
+  })).min(1),
   shippingAddress: shippingSchema,
+  shippingOptionId: z.string().optional(),
+  couponCode: z.string().trim().min(1).optional(),
+  referralCode: z.string().trim().min(1).optional(),
   guestEmail: z.string().email().optional(),
   notes: z.string().optional(),
-  canal: z.string().optional(), // "mayorista" = solicitud de pedido (no bloquea stock)
+  canal: z.string().optional(),
 });
+
+const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
 export async function POST(req: NextRequest) {
   try {
     await ensureSchema("ordenes");
     const session = await auth();
     const body = createOrderSchema.parse(await req.json());
-
-    // Validar stock de cada variante
-    const variantIds = body.items.map((i) => i.variantId);
-    const variants = await prisma.productVariant.findMany({
-      where: { id: { in: variantIds } },
-    });
-
     const esMayorista = body.canal === "mayorista";
 
-    // Pedido mayorista: solo clientes registrados y aprobados. El email se toma
-    // de la sesión (no del formulario), así el pedido queda ligado a la cuenta.
     let emailPedido = body.guestEmail ?? null;
     if (esMayorista) {
       const ses = await getClienteSesion();
@@ -73,61 +65,149 @@ export async function POST(req: NextRequest) {
       emailPedido = ses.email;
     }
 
+    const variantIds = [...new Set(body.items.map((i) => i.variantId))];
+    const variants = await prisma.productVariant.findMany({
+      where: { id: { in: variantIds }, active: true },
+    });
+
     for (const item of body.items) {
       const variant = variants.find((v) => v.id === item.variantId);
       if (!variant) {
-        return NextResponse.json(
-          { error: `Variante ${item.variantId} no encontrada` },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: "Uno de los productos ya no está disponible." }, { status: 409 });
       }
-      // El pedido mayorista es una SOLICITUD: no se bloquea por stock (lo coordina el vendedor).
       if (!esMayorista && variant.stock < item.quantity) {
         return NextResponse.json(
-          { error: `Stock insuficiente para "${variant.name}"` },
+          { error: `Stock insuficiente para "${variant.name}".` },
           { status: 409 }
         );
       }
+      if (!Number.isFinite(Number(variant.price)) || Number(variant.price) <= 0) {
+        return NextResponse.json({ error: `El producto "${variant.name}" no tiene un precio válido.` }, { status: 409 });
+      }
     }
 
-    const priceTiers = await getTiersFromDB();
+    // El costo de envío se recupera de la base; nunca se acepta el importe del navegador.
+    let shippingCost = 0;
+    if (!esMayorista && body.shippingOptionId) {
+      const shipping = await prisma.shippingOption.findFirst({
+        where: { id: body.shippingOptionId, active: true },
+      });
+      if (!shipping) {
+        return NextResponse.json({ error: "La opción de envío ya no está disponible. Actualizá la página." }, { status: 409 });
+      }
+      shippingCost = money(Number(shipping.price));
+    } else if (!esMayorista) {
+      const activeShippingCount = await prisma.shippingOption.count({ where: { active: true } });
+      if (activeShippingCount > 0) {
+        return NextResponse.json({ error: "Seleccioná una opción de envío." }, { status: 400 });
+      }
+    }
 
-    // Precio SIEMPRE desde la base — nunca confiar en el unitPrice del cliente.
-    // Redondeamos y evitamos NaN (variantes sin precio) para no romper el Decimal.
-    const itemsWithPrice = body.items.map((item) => {
+    const priceTiers = esMayorista ? [] : await getTiersFromDB();
+    const totalQty = body.items.reduce((sum, item) => sum + item.quantity, 0);
+    const tierPct = getTierDiscount(priceTiers, totalQty);
+
+    const pricedItems = body.items.map((item) => {
       const variant = variants.find((v) => v.id === item.variantId)!;
-      const basePrice = Number(variant.price) || 0;
-      const pct = getTierDiscount(priceTiers, item.quantity);
-      const bruto = pct > 0 ? basePrice * (1 - pct / 100) : basePrice;
-      const effectivePrice = Math.round(bruto * 100) / 100;
-      return { ...item, effectivePrice };
+      const basePrice = money(Number(variant.price));
+      const unitPrice = money(basePrice * (1 - tierPct / 100));
+      return { ...item, basePrice, unitPrice, lineTotal: money(unitPrice * item.quantity) };
     });
 
-    const subtotal = Math.round(itemsWithPrice.reduce((acc, i) => acc + i.effectivePrice * i.quantity, 0) * 100) / 100;
-    const total = subtotal;
+    const grossSubtotal = money(pricedItems.reduce((sum, item) => sum + item.lineTotal, 0));
+    let couponDiscount = 0;
+    let couponId: string | null = null;
 
-    const order = await prisma.order.create({
-      data: {
-        userId: session?.user?.id ?? null,
-        guestEmail: emailPedido,
-        shippingAddress: body.shippingAddress,
-        notes: body.notes,
-        subtotal: subtotal.toString(),
-        total: total.toString(),
-        items: {
-          create: itemsWithPrice.map((item) => ({
-            variantId: item.variantId,
-            productId: variants.find((v) => v.id === item.variantId)!.productId,
-            quantity: item.quantity,
-            unitPrice: item.effectivePrice.toString(),
-            subtotal: (item.effectivePrice * item.quantity).toString(),
-          })),
+    if (body.couponCode && !esMayorista) {
+      const coupon = await prisma.coupon.findUnique({ where: { code: body.couponCode.toUpperCase() } });
+      if (!coupon || !coupon.active) {
+        return NextResponse.json({ error: "El cupón ya no es válido." }, { status: 400 });
+      }
+      if (coupon.expiresAt && coupon.expiresAt < new Date()) {
+        return NextResponse.json({ error: "El cupón está vencido." }, { status: 400 });
+      }
+      if (coupon.maxUses && coupon.uses >= coupon.maxUses) {
+        return NextResponse.json({ error: "El cupón alcanzó su límite de usos." }, { status: 400 });
+      }
+      if (coupon.minAmount && grossSubtotal < Number(coupon.minAmount)) {
+        return NextResponse.json({ error: `El cupón requiere una compra mínima de $${Number(coupon.minAmount).toLocaleString("es-AR")}.` }, { status: 400 });
+      }
+      couponDiscount = coupon.type === "PERCENT"
+        ? money(grossSubtotal * Number(coupon.value) / 100)
+        : money(Math.min(Number(coupon.value), grossSubtotal));
+      couponId = coupon.id;
+    }
+
+    let referralDiscount = 0;
+    let validatedReferralCode: string | null = null;
+    if (body.referralCode && !esMayorista) {
+      await ensureSchema("marketing");
+      const referrals = await (prisma as any).$queryRawUnsafe(
+        `SELECT codigo, email, activo FROM referidos WHERE codigo = $1`,
+        body.referralCode.toUpperCase()
+      );
+      if (!referrals.length || !referrals[0].activo) {
+        return NextResponse.json({ error: "El código de referido ya no es válido." }, { status: 400 });
+      }
+      const referralPct = Number(process.env.REFERIDOS_DESCUENTO_PCT ?? 10);
+      if (Number.isFinite(referralPct) && referralPct > 0) {
+        referralDiscount = money(grossSubtotal * Math.min(referralPct, 100) / 100);
+        validatedReferralCode = referrals[0].codigo;
+      }
+    }
+
+    const totalDiscount = Math.min(grossSubtotal, money(couponDiscount + referralDiscount));
+    // Distribuir el descuento entre renglones para que la preferencia de pago
+    // coincida exactamente con el total guardado, sin importes negativos.
+    let remainingDiscount = totalDiscount;
+    const itemsWithPrice = pricedItems.map((item, index) => {
+      const share = index === pricedItems.length - 1
+        ? remainingDiscount
+        : money(totalDiscount * (item.lineTotal / (grossSubtotal || 1)));
+      const discountForLine = Math.min(item.lineTotal, share);
+      remainingDiscount = money(remainingDiscount - discountForLine);
+      const discountedLine = money(item.lineTotal - discountForLine);
+      const effectiveUnitPrice = money(discountedLine / item.quantity);
+      return { ...item, effectiveUnitPrice, effectiveSubtotal: money(effectiveUnitPrice * item.quantity) };
+    });
+
+    const subtotal = money(itemsWithPrice.reduce((sum, item) => sum + item.effectiveSubtotal, 0));
+    const total = money(subtotal + shippingCost);
+
+    const order = await prisma.$transaction(async (tx) => {
+      const created = await tx.order.create({
+        data: {
+          userId: session?.user?.id ?? null,
+          guestEmail: emailPedido,
+          shippingAddress: body.shippingAddress,
+          notes: body.notes,
+          subtotal: subtotal.toString(),
+          shippingCost: shippingCost.toString(),
+          total: total.toString(),
+          items: {
+            create: itemsWithPrice.map((item) => ({
+              variantId: item.variantId,
+              productId: variants.find((v) => v.id === item.variantId)!.productId,
+              quantity: item.quantity,
+              unitPrice: item.effectiveUnitPrice.toString(),
+              subtotal: item.effectiveSubtotal.toString(),
+            })),
+          },
         },
-      },
-      include: { items: true },
+        include: { items: true },
+      });
+
+      if (couponId) {
+        await tx.coupon.update({ where: { id: couponId }, data: { uses: { increment: 1 } } });
+      }
+      return created;
     });
 
-    return NextResponse.json(order, { status: 201 });
+    return NextResponse.json({
+      ...order,
+      appliedReferralCode: validatedReferralCode,
+      discount: totalDiscount,
+    }, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });

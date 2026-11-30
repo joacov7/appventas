@@ -203,6 +203,18 @@ export async function POST(req: NextRequest) {
         include: { items: true },
       });
 
+      if (validatedReferralCode) {
+        await tx.$executeRawUnsafe(
+          `INSERT INTO referido_pedidos (order_id, codigo, email_comprador, descuento_pct)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (order_id) DO NOTHING`,
+          created.id,
+          validatedReferralCode,
+          emailPedido,
+          baseSubtotal > 0 ? money((referralDiscount / baseSubtotal) * 100) : 0
+        );
+      }
+
       if (couponId) {
         // Reserva el uso con una condición atómica para evitar superar maxUses.
         const couponUse = await tx.coupon.updateMany({

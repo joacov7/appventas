@@ -27,7 +27,8 @@ interface Fila {
   lat: number | null;
   lon: number | null;
   estado: string;
-  mensaje_abordaje: string | null;\n  perfil_id?: string | null;
+  mensaje_abordaje: string | null;
+  perfil_id?: string | null;
 }
 
 // Normaliza el nombre para comparar: minúsculas, sin acentos ni sufijos societarios.

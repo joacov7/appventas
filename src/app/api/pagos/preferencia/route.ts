@@ -157,6 +157,12 @@ export async function POST(req: NextRequest) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });
     }
+    if (error instanceof Error && error.message === "ORDER_NOT_PENDING") {
+      return NextResponse.json({ error: "Esta orden ya no está pendiente de pago." }, { status: 409 });
+    }
+    if (error instanceof Error && error.message === "PREFERENCE_RECOVERY_FAILED") {
+      return NextResponse.json({ error: "No pudimos recuperar el enlace de pago anterior. Contactá al comercio antes de volver a intentar el pago." }, { status: 503 });
+    }
     return NextResponse.json(
       { error: "Error al crear la preferencia de pago" },
       { status: 500 }

@@ -57,7 +57,7 @@ export default function ProductPage() {
           variants: data.variants.map((v: ProductVariantPublic) => ({ ...v, price: Number(v.price) })),
         };
         setProduct(p);
-        setSelectedVariant(p.variants[0] ?? null);
+        setSelectedVariant(p.variants.find((v: ProductVariantPublic) => v.stock > 0) ?? p.variants[0] ?? null);
       } catch {
         if (!controller.signal.aborted) setProduct(null);
       } finally {
@@ -72,6 +72,7 @@ export default function ProductPage() {
 
   function handleVariantSelect(v: ProductVariantPublic) {
     setSelectedVariant(v);
+    setQuantity(1);
     setActiveImg(0); // reset to first image when switching variant
   }
 

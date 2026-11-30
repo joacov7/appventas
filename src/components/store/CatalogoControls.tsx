@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Search, X } from "lucide-react";
 
 // Barra de búsqueda + orden del catálogo. Escribe los parámetros en la URL
@@ -10,9 +10,6 @@ export function CatalogoControls() {
   const router = useRouter();
   const params = useSearchParams();
   const [q, setQ] = useState(params.get("search") ?? "");
-
-  // Si cambia la URL por afuera (ej. clic en una categoría), sincronizamos el input.
-  useEffect(() => { setQ(params.get("search") ?? ""); }, [params]);
 
   function aplicar(nuevo: Record<string, string | null>) {
     const sp = new URLSearchParams(params.toString());

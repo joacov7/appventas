@@ -312,6 +312,15 @@ const DDL: Record<Ambito, string[]> = {
       descuento_pct   NUMERIC(5,2),
       creado_en       TIMESTAMPTZ DEFAULT now()
     )`,
+    `CREATE TABLE IF NOT EXISTS referido_pedidos (
+      order_id        TEXT PRIMARY KEY,
+      codigo          TEXT NOT NULL,
+      email_comprador TEXT,
+      descuento_pct   NUMERIC(5,2) NOT NULL DEFAULT 0,
+      creado_en       TIMESTAMPTZ DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS ux_referido_usos_order
+       ON referido_usos(order_id) WHERE order_id IS NOT NULL`,
   ],
 
   // ─── Ventas / retención (carritos, suscripciones, virolas láser) ─────────

@@ -91,6 +91,12 @@ export async function POST(req: NextRequest) {
 
     // Validar el importe antes de aprobar la orden o descontar stock.
     if (mpStatus === "approved") {
+      if (payment.currency_id !== "ARS") {
+        console.error("[WEBHOOK] Moneda de pago inesperada", {
+          paymentId, externalRef, currencyId: payment.currency_id,
+        });
+        return NextResponse.json({ error: "Moneda del pago no válida" }, { status: 409 });
+      }
       const paidAmount = Number(payment.transaction_amount);
       const expectedAmount = Number(order.total);
       if (!Number.isFinite(paidAmount) || Math.abs(paidAmount - expectedAmount) > 0.01) {

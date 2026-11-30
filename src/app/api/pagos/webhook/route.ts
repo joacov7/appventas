@@ -84,6 +84,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
+    const order = await prisma.order.findUnique({ where: { id: externalRef } });
+    if (!order) {
+      console.error("[WEBHOOK] Orden inexistente para external_reference", externalRef);
+      return NextResponse.json({ received: true });
+    }
+
+    // Validar el importe antes de aprobar la orden o descontar stock.
+    if (mpStatus === "approved") {
+      const paidAmount = Number(payment.transaction_amount);
+      const expectedAmount = Number(order.total);
+      if (!Number.isFinite(paidAmount) || Math.abs(paidAmount - expectedAmount) > 0.01) {
+        console.error("[WEBHOOK] Importe no coincide", {
+          paymentId, externalRef, paidAmount, expectedAmount,
+        });
+        return NextResponse.json({ error: "Importe del pago no coincide" }, { status: 409 });
+      }
+    }
+
     const transactionStatus: TransactionStatus =
       MP_STATUS_MAP[mpStatus] ?? "PENDING";
     const orderStatus: OrderStatus = ORDER_STATUS_MAP[transactionStatus];

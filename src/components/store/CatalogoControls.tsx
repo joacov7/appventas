@@ -30,7 +30,10 @@ export function CatalogoControls() {
         className="relative flex-1"
       >
         <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        <label htmlFor="catalog-search" className="sr-only">Buscar productos en el catálogo</label>
         <input
+          id="catalog-search"
+          type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Buscar (ej: termo, bombilla, mate imperial…)"
@@ -49,6 +52,7 @@ export function CatalogoControls() {
       </form>
 
       <select
+        aria-label="Ordenar productos"
         value={params.get("sort") ?? "destacados"}
         onChange={(e) => aplicar({ sort: e.target.value === "destacados" ? null : e.target.value })}
         className="rounded-xl border border-gray-200 text-sm px-3 py-2.5 bg-white focus:outline-none focus:border-emerald-400 sm:w-52"

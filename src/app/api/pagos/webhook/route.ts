@@ -139,7 +139,7 @@ export async function POST(req: NextRequest) {
 
       // Los estados APPROVED y REFUNDED son terminales para notificaciones
       // tardías; un evento pending/rejected no puede hacer retroceder la orden.
-      if (storedTransaction.status === "APPROVED") {
+      if (storedTransaction.status === "APPROVED" && transactionStatus !== "REFUNDED") {
         return false;
       }
       // Una primera notificación de reembolso también debe reflejarse en la orden.
@@ -155,7 +155,9 @@ export async function POST(req: NextRequest) {
         where: {
           mpPaymentId: String(paymentId),
           orderId: externalRef,
-          status: { notIn: ["APPROVED", "REFUNDED"] },
+          status: transactionStatus === "REFUNDED"
+            ? { in: ["APPROVED", "PENDING", "IN_PROCESS", "REJECTED", "CANCELLED"] }
+            : { notIn: ["APPROVED", "REFUNDED"] },
         },
         data: {
           status: transactionStatus,

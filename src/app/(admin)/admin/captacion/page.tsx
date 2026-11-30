@@ -184,6 +184,33 @@ export default function CaptacionPage() {
   useEffect(() => { fetchProspectos(); }, [tipoCliente, perfilId]);
   useEffect(() => { fetch("/api/captacion/perfiles").then(r => r.ok ? r.json() : []).then(d => setPerfiles(Array.isArray(d) ? d.filter((p: PerfilCaptacion) => p.activo) : [])).catch(() => {}); }, []);
 
+  async function crearPerfil() {
+    const nombre = window.prompt("Nombre del nuevo perfil (ej.: Alarmas y cámaras):");
+    if (!nombre?.trim()) return;
+    const objetivo = window.prompt("¿Qué tipo de cliente querés encontrar?", "Empresas o personas con necesidad real del producto/servicio.");
+    const objetivos = window.prompt("Palabras y señales de alta afinidad, separadas por coma:", "");
+    if (!objetivos?.trim()) { setPMsg("El perfil necesita palabras objetivo para evaluar afinidad."); return; }
+    const relacionados = window.prompt("Rubros relacionados o complementarios, separados por coma:", "") ?? "";
+    const excluir = window.prompt("Rubros que querés excluir, separados por coma:", "") ?? "";
+    const id = nombre.trim().toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60);
+    const res = await fetch("/api/captacion/perfiles", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({id,nombre:nombre.trim(),descripcion:objetivo ?? "",activo:true,configuracion:{
+        objetivo:objetivo ?? "",
+        target_terms:objetivos.split(",").map(x=>x.trim()).filter(Boolean),
+        adjacent_terms:relacionados.split(",").map(x=>x.trim()).filter(Boolean),
+        excluded_terms:excluir.split(",").map(x=>x.trim()).filter(Boolean),
+        criterios:[]
+      }})
+    });
+    const data=await res.json();
+    if(!res.ok){setPMsg(data.error ?? "No se pudo crear el perfil");return;}
+    const lista=Array.isArray(data.perfiles)?data.perfiles:[];
+    setPerfiles(lista.filter((p:PerfilCaptacion)=>p.activo));
+    setPerfilId(id);
+    setPMsg("Perfil creado. Las próximas búsquedas y puntuaciones usarán sus criterios.");
+  }
+
   async function buscarProspectos() {
     if (!pZona.trim()) { setPMsg("Escribí una provincia o ciudad"); return; }
     if (!pRubros.length) { setPMsg("Elegí al menos un rubro"); return; }
@@ -623,7 +650,7 @@ export default function CaptacionPage() {
           </div>
           {/* Perfil de captación: el motor se reutiliza cambiando esta configuración */}
           <div className="bg-white rounded-2xl border p-4 mb-3 shadow-sm">
-            <label className="block text-sm font-semibold text-gray-800 mb-2">Perfil comercial de esta búsqueda</label>
+            <div className="flex items-center justify-between gap-2 mb-2"><label className="block text-sm font-semibold text-gray-800">Perfil comercial de esta búsqueda</label><button type="button" onClick={crearPerfil} className="text-xs font-semibold text-emerald-700 hover:underline">+ Crear perfil</button></div>
             <select value={perfilId} onChange={e => setPerfilId(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-sm bg-white">
               {perfiles.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </select>

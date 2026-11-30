@@ -111,10 +111,11 @@ export default async function ProductosPage({ searchParams }: Props) {
       </Suspense>
 
       {/* Filtros por categoría */}
-      <div className="flex flex-wrap gap-2 mb-4">
+      <div className="flex flex-nowrap gap-2 mb-4 overflow-x-auto pb-2 -mx-1 px-1" aria-label="Filtrar por categoría">
         <Link
           href={linkCon(sp, { category: undefined, page: undefined })}
-          className={`px-4 py-2 rounded-xl border text-sm font-medium transition-colors ${
+          aria-current={!category ? "page" : undefined}
+          className={`shrink-0 px-4 py-2 rounded-xl border text-sm font-medium transition-colors ${
             !category
               ? "border-emerald-500 bg-emerald-50 text-emerald-700"
               : "border-gray-200 text-gray-600 hover:border-gray-300 bg-white"
@@ -126,7 +127,8 @@ export default async function ProductosPage({ searchParams }: Props) {
           <Link
             key={cat.id}
             href={linkCon(sp, { category: cat.slug, page: undefined })}
-            className={`px-4 py-2 rounded-xl border text-sm font-medium transition-colors ${
+            aria-current={category === cat.slug ? "page" : undefined}
+            className={`shrink-0 px-4 py-2 rounded-xl border text-sm font-medium transition-colors ${
               category === cat.slug
                 ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                 : "border-gray-200 text-gray-600 hover:border-gray-300 bg-white"
@@ -149,8 +151,8 @@ export default async function ProductosPage({ searchParams }: Props) {
         <div className="text-center py-20 text-gray-400">
           <SearchX size={40} className="mx-auto mb-3 text-gray-300" />
           <p className="text-lg text-gray-500">No encontramos productos con esos filtros.</p>
-          <Link href="/productos" className="inline-block mt-3 text-sm text-emerald-600 hover:underline">
-            Ver todo el catálogo
+          <Link href="/productos" className="inline-flex items-center justify-center mt-3 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors">
+            Limpiar filtros y ver catálogo
           </Link>
         </div>
       ) : (

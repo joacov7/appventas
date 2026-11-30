@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMpPayment } from "@/lib/mercadopago";
 import { prisma } from "@/lib/prisma";
-import { createHmac } from "crypto";
+import { createHmac, timingSafeEqual } from "crypto";
 import type { TransactionStatus, OrderStatus } from "@prisma/client";
 import { sendOrderConfirmationToCustomer, sendNewOrderNotificationToAdmin } from "@/lib/emails";
 
@@ -24,38 +24,36 @@ const ORDER_STATUS_MAP: Record<TransactionStatus, OrderStatus> = {
   REFUNDED: "REFUNDED",
 };
 
-function verifyWebhookSignature(req: NextRequest, rawBody: string): boolean {
+function verifyWebhookSignature(req: NextRequest): boolean {
   const webhookSecret = process.env.MP_WEBHOOK_SECRET;
   // Sin secret: solo permitir en desarrollo — en producción rechazar (fail-closed)
   if (!webhookSecret) return process.env.NODE_ENV !== "production";
 
   const xSignature = req.headers.get("x-signature");
   const xRequestId = req.headers.get("x-request-id");
-  const dataId = req.nextUrl.searchParams.get("data.id");
+  const dataId = req.nextUrl.searchParams.get("data.id")?.trim().toLowerCase();
 
-  if (!xSignature) return false;
+  if (!xSignature || !xRequestId || !dataId) return false;
 
-  const parts = xSignature.split(",");
-  const tsEntry = parts.find((p) => p.startsWith("ts="));
-  const v1Entry = parts.find((p) => p.startsWith("v1="));
-  if (!tsEntry || !v1Entry) return false;
-
-  const ts = tsEntry.split("=")[1];
-  const v1 = v1Entry.split("=")[1];
+  const parts = xSignature.split(",").map((part) => part.trim());
+  const ts = parts.find((part) => part.startsWith("ts="))?.slice(3);
+  const v1 = parts.find((part) => part.startsWith("v1="))?.slice(3);
+  if (!ts || !v1 || !/^[a-f0-9]{64}$/i.test(v1)) return false;
 
   const signedTemplate = `id:${dataId};request-id:${xRequestId};ts:${ts};`;
-  const hmac = createHmac("sha256", webhookSecret)
+  const expected = createHmac("sha256", webhookSecret)
     .update(signedTemplate)
-    .digest("hex");
+    .digest();
+  const received = Buffer.from(v1, "hex");
 
-  return hmac === v1;
+  return received.length === expected.length && timingSafeEqual(received, expected);
 }
 
 export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.text();
 
-    if (!verifyWebhookSignature(req, rawBody)) {
+    if (!verifyWebhookSignature(req)) {
       console.warn("[WEBHOOK] Firma inválida");
       return NextResponse.json({ error: "Firma inválida" }, { status: 401 });
     }
@@ -138,7 +136,15 @@ export async function POST(req: NextRequest) {
 
       // Los estados APPROVED y REFUNDED son terminales para notificaciones
       // tardías; un evento pending/rejected no puede hacer retroceder la orden.
-      if (storedTransaction.status === "APPROVED" || storedTransaction.status === "REFUNDED") {
+      if (storedTransaction.status === "APPROVED") {
+        return false;
+      }
+      // Una primera notificación de reembolso también debe reflejarse en la orden.
+      if (storedTransaction.status === "REFUNDED") {
+        await tx.order.update({
+          where: { id: externalRef },
+          data: { status: "REFUNDED" },
+        });
         return false;
       }
 

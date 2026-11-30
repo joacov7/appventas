@@ -427,17 +427,51 @@ export const AGENTS: AgentDef[] = [
       let propuestas = 0;
       for (const s of pendientes) {
         if (s.tipo === "prospecto") {
-          recomendaciones.push({
-            titulo: `${s.nombre} — contactado hace ${s.dias} día${s.dias !== 1 ? "s" : ""} sin respuesta`,
-            detalle: s.telefono ? `Propuse un recordatorio por WhatsApp (revisalo en Aprobaciones).` : `Sin teléfono cargado: seguilo por otro canal. Mensaje sugerido: "${s.mensaje_sugerido}"`,
+          const titulo = `${s.nombre} — contactado hace ${s.dias} día${s.dias !== 1 ? "s" : ""} sin respuesta`;
+          const detalle = s.telefono
+            ? "Hay un prospecto sin respuesta. Preparé un mensaje para revisión humana en Aprobaciones."
+            : `No tiene teléfono cargado. Seguir por email u otro canal. Mensaje orientativo: "${s.mensaje_sugerido}"`;
+          // Si existe teléfono, la tool crea una acción pendiente; la política
+          // del engine bloquea siempre el envío hasta aprobación humana.
+          if (s.telefono) {
+            await ctx.tool("enviar_whatsapp", { to: s.telefono, texto: s.mensaje_sugerido });
+            propuestas++;
+          }
+          await ctx.recommend({
+            tipo: "seguimiento:prospecto",
+            titulo,
+            descripcion: `${detalle} Días desde el último contacto: ${s.dias}.`,
+            severidad: s.dias >= 14 ? "importante" : "oportunidad",
+            entityType: "prospecto",
+            entityId: String(s.id),
+            origenConfianza: "deterministico",
+            dedupKey: `seguimiento:prospecto:${s.id}`,
+            evidencia: {
+              observado: { dias_sin_respuesta: s.dias, rubro: s.rubro, tiene_telefono: Boolean(s.telefono) },
+              recomendacion: s.telefono ? "Revisar y aprobar el borrador de WhatsApp." : "Contactar por un canal alternativo y registrar la interacción.",
+            },
+            metadata: { origen: "seguimiento:prospectos" },
           });
-          // Con teléfono: propone el envío (va a Aprobaciones en manual/asistido).
-          if (s.telefono) { await ctx.tool("enviar_whatsapp", { to: s.telefono, texto: s.mensaje_sugerido }); propuestas++; }
+          recomendaciones.push({ titulo, detalle });
         } else {
-          recomendaciones.push({
-            titulo: `Presupuesto de ${s.cliente} — enviado hace ${s.dias} día${s.dias !== 1 ? "s" : ""}`,
-            detalle: `Está tibio. Mensaje sugerido: "${s.mensaje_sugerido}"`,
+          const titulo = `Presupuesto de ${s.cliente} — enviado hace ${s.dias} día${s.dias !== 1 ? "s" : ""}`;
+          const detalle = `Está pendiente de respuesta. Mensaje sugerido: "${s.mensaje_sugerido}"`;
+          await ctx.recommend({
+            tipo: "seguimiento:presupuesto",
+            titulo,
+            descripcion: `${detalle} Días desde el envío: ${s.dias}. Importe: ${Math.round(s.total).toLocaleString("es-AR")}.`,
+            severidad: s.dias >= 10 ? "importante" : "oportunidad",
+            entityType: "presupuesto",
+            entityId: String(s.id),
+            origenConfianza: "deterministico",
+            dedupKey: `seguimiento:presupuesto:${s.id}`,
+            evidencia: {
+              observado: { dias_desde_envio: s.dias, total: s.total },
+              recomendacion: "Contactar al cliente, confirmar recepción y detectar objeciones antes de modificar el presupuesto.",
+            },
+            metadata: { origen: "seguimiento:presupuestos" },
           });
+          recomendaciones.push({ titulo, detalle });
         }
       }
 

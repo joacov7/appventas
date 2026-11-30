@@ -209,6 +209,10 @@ export async function POST(req: NextRequest) {
             WHERE codigo IN (SELECT codigo FROM inserted)`,
           externalRef
         );
+        await tx.$executeRawUnsafe(
+          `DELETE FROM referido_pedidos WHERE order_id = $1`,
+          externalRef
+        );
       }
 
       return transactionStatus === "APPROVED";
@@ -257,6 +261,22 @@ export async function POST(req: NextRequest) {
           sendOrderConfirmationToCustomer(emailData).catch(console.error);
         }
         sendNewOrderNotificationToAdmin(emailData).catch(console.error);
+      }
+
+      const referralRows = await prisma.$queryRawUnsafe<{ email: string; codigo: string }[]>(
+        `SELECT r.email, u.codigo
+           FROM referido_usos u
+           JOIN referidos r ON r.codigo = u.codigo
+          WHERE u.order_id = $1
+          LIMIT 1`,
+        externalRef
+      ).catch(() => []);
+      if (referralRows[0]) {
+        const { sendReferralNotification } = await import("@/lib/emails");
+        sendReferralNotification({
+          referrerEmail: referralRows[0].email,
+          codigo: referralRows[0].codigo,
+        }).catch(console.error);
       }
     }
 

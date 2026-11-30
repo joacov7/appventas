@@ -7,7 +7,7 @@ import { getClienteSesion } from "@/lib/cliente-auth";
 
 async function getTiersFromDB(): Promise<{ min_qty: number; descuento_pct: number }[]> {
   try {
-    return await (prisma as any).$queryRawUnsafe(
+    return await prisma.$queryRawUnsafe<{ min_qty: number; descuento_pct: number }[]>(
       `SELECT min_qty, descuento_pct::float FROM precio_tiers WHERE activo = true ORDER BY min_qty ASC`
     );
   } catch {
@@ -148,7 +148,7 @@ export async function POST(req: NextRequest) {
     let validatedReferralCode: string | null = null;
     if (body.referralCode && !esMayorista) {
       await ensureSchema("marketing");
-      const referrals = await (prisma as any).$queryRawUnsafe(
+      const referrals = await prisma.$queryRawUnsafe<{ codigo: string; email: string; activo: boolean }[]>(
         `SELECT codigo, email, activo FROM referidos WHERE codigo = $1`,
         body.referralCode.toUpperCase()
       );

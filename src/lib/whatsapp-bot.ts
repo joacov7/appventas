@@ -423,14 +423,14 @@ export async function computarRespuesta(waId: string, texto: string, esPrimerCon
       ? [
           politica.medios_pago ? `💳 Medios de pago: ${politica.medios_pago}.` : "",
           politica.envio ? `📦 Envíos: ${politica.envio}` : "",
-        ].filter(Boolean).join("\\n")
+        ].filter(Boolean).join("\n")
       : "";
     return [
       "¡Perfecto! 🛒 Podés iniciar tu compra desde nuestra tienda:",
       APP_URL,
       condiciones,
       "Si necesitás ayuda para elegir o finalizar el pedido, escribime y te asistimos 🙂",
-    ].filter(Boolean).join("\\n\\n");
+    ].filter(Boolean).join("\n\n");
   }
 
   // ¿Hay intención concreta de producto? (comando de precio, categoría o match)

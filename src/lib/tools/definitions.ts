@@ -240,12 +240,13 @@ export const TOOLS: Tool[] = [
     description: "Envía un mensaje de WhatsApp a un contacto. Acción de escritura: requiere aprobación salvo en modo autónomo.",
     category: "Atención al cliente",
     sideEffect: "write",
-    input: z.object({ to: z.string(), texto: z.string().min(1) }),
+    input: z.object({ to: z.string(), texto: z.string().min(1), prospectoId: z.number().int().positive().optional() }),
     params: [
       { nombre: "to", tipo: "string", requerido: true, descripcion: "wa_id / número del contacto" },
       { nombre: "texto", tipo: "string", requerido: true, descripcion: "Mensaje a enviar" },
+      { nombre: "prospectoId", tipo: "number", requerido: false, descripcion: "ID del prospecto para registrar la interacción tras el envío exitoso" },
     ],
-    run: (i) => enviarWhatsapp(i.to, i.texto),
+    run: (i) => enviarWhatsapp(i.to, i.texto, i.prospectoId),
   },
   {
     name: "fechas_comerciales",

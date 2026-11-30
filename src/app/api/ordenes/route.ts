@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHmac } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { z } from "zod";
@@ -45,6 +46,14 @@ const createOrderSchema = z.object({
 });
 
 const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+function createGuestPaymentToken(orderId: string, email: string): string | null {
+  const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+  if (!secret) return null;
+  return createHmac("sha256", secret)
+    .update(`guest-payment:${orderId}:${email.trim().toLowerCase()}`)
+    .digest("hex");
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -234,6 +243,9 @@ export async function POST(req: NextRequest) {
       ...order,
       appliedReferralCode: validatedReferralCode,
       discount: totalDiscount,
+      paymentToken: !order.userId && order.guestEmail
+        ? createGuestPaymentToken(order.id, order.guestEmail)
+        : undefined,
     }, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {

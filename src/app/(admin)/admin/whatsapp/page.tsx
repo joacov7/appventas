@@ -203,6 +203,8 @@ export default function WhatsAppBotPage() {
             Pegá acá los datos de Meta y guardá. <strong>No hace falta tocar Vercel.</strong> El webhook (paso en Meta) usa el "Token de verificación" que pongas abajo.
           </div>
 
+          <WhatsAppMenuEditor />
+
           <WhatsAppConfigForm />
 
           <div className="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 text-sm text-amber-700">
@@ -241,6 +243,105 @@ export default function WhatsAppBotPage() {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+
+
+type MenuAction = "catalogo" | "regalos" | "consultar" | "asesor" | "horarios" | "mensaje";
+type MenuOption = { numero: string; titulo: string; accion: MenuAction; activo: boolean; mensaje?: string };
+
+function WhatsAppMenuEditor() {
+  const [opciones, setOpciones] = useState<MenuOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    fetch("/api/whatsapp/menu").then(r => r.json()).then(d => setOpciones(d.opciones ?? [])).catch(() => setMsg("No se pudo cargar el menú")).finally(() => setLoading(false));
+  }, []);
+
+  function editar(i: number, patch: Partial<MenuOption>) {
+    setOpciones(prev => prev.map((o, n) => n === i ? { ...o, ...patch } : o));
+  }
+
+  function agregar() {
+    const usados = new Set(opciones.map(o => o.numero));
+    const libre = ["1","2","3","4","5","6","7","8","9"].find(n => !usados.has(n));
+    if (!libre) { setMsg("Ya tenés las 9 opciones disponibles."); return; }
+    setOpciones(prev => [...prev, { numero: libre, titulo: "Nueva opción", accion: "mensaje", activo: true, mensaje: "" }]);
+    setMsg("");
+  }
+
+  async function guardar() {
+    setSaving(true); setMsg("");
+    try {
+      const r = await fetch("/api/whatsapp/menu", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ opciones }) });
+      const d = await r.json();
+      if (!r.ok) { setMsg(d.error ?? "No se pudo guardar"); return; }
+      setOpciones(d.menu?.opciones ?? opciones);
+      setMsg("✓ Menú guardado. Los cambios se aplican a los próximos mensajes.");
+    } catch { setMsg("Error de conexión al guardar"); }
+    finally { setSaving(false); }
+  }
+
+  const acciones: { value: MenuAction; label: string }[] = [
+    { value: "catalogo", label: "Mostrar catálogo" },
+    { value: "regalos", label: "Regalos empresariales" },
+    { value: "consultar", label: "Consultar producto / precio" },
+    { value: "asesor", label: "Hablar con asesor" },
+    { value: "horarios", label: "Informar horarios" },
+    { value: "mensaje", label: "Enviar mensaje personalizado" },
+  ];
+
+  if (loading) return <p className="text-sm text-gray-400">Cargando menú...</p>;
+  return (
+    <div className="bg-white rounded-2xl border p-5 space-y-4 shadow-sm">
+      <div>
+        <h3 className="font-semibold text-gray-900">Menú de opciones numeradas</h3>
+        <p className="text-xs text-gray-500 mt-1">Definí qué hace cada número. Podés cambiar números, títulos, acciones y orden sin tocar código.</p>
+      </div>
+      <div className="space-y-3">
+        {opciones.map((o, i) => (
+          <div key={i} className="rounded-xl border border-gray-200 p-3 space-y-2">
+            <div className="grid grid-cols-[76px_1fr_auto] gap-2 items-center">
+              <div>
+                <label className="text-[11px] text-gray-500">Número</label>
+                <input aria-label="Número de opción" value={o.numero} onChange={e => editar(i, { numero: e.target.value })} className="w-full border rounded-lg px-2 py-2 text-sm" maxLength={1} />
+              </div>
+              <div>
+                <label className="text-[11px] text-gray-500">Texto visible</label>
+                <input value={o.titulo} onChange={e => editar(i, { titulo: e.target.value })} className="w-full border rounded-lg px-2 py-2 text-sm" maxLength={100} />
+              </div>
+              <label className="flex items-center gap-1 text-xs text-gray-600 pt-4">
+                <input type="checkbox" checked={o.activo} onChange={e => editar(i, { activo: e.target.checked })} /> Activa
+              </label>
+            </div>
+            <div>
+              <label className="text-[11px] text-gray-500">Acción al recibir ese número</label>
+              <select value={o.accion} onChange={e => editar(i, { accion: e.target.value as MenuAction })} className="w-full border rounded-lg px-2 py-2 text-sm bg-white">
+                {acciones.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}
+              </select>
+            </div>
+            {o.accion === "mensaje" && (
+              <textarea value={o.mensaje ?? ""} onChange={e => editar(i, { mensaje: e.target.value })} placeholder="Escribí el mensaje que enviará el bot..." rows={3} className="w-full border rounded-lg px-3 py-2 text-sm" />
+            )}
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setOpciones(prev => prev.filter((_, n) => n !== i))} className="text-xs text-red-600 hover:underline">Eliminar opción</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={agregar} className="border rounded-lg px-3 py-2 text-sm font-medium hover:bg-gray-50">+ Agregar opción</button>
+        <button type="button" onClick={guardar} disabled={saving} className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg px-4 py-2 text-sm font-medium">{saving ? "Guardando..." : "Guardar menú"}</button>
+        {msg && <span className={`text-xs ${msg.startsWith("✓") ? "text-emerald-700" : "text-red-600"}`}>{msg}</span>}
+      </div>
+      <div className="bg-gray-50 rounded-xl p-3">
+        <p className="text-xs font-semibold text-gray-600 mb-2">Vista previa del menú</p>
+        <p className="text-sm whitespace-pre-wrap">{opciones.filter(o => o.activo).sort((a,b) => Number(a.numero)-Number(b.numero)).map(o => `${o.numero}️⃣ ${o.titulo}`).join("\\n") || "Sin opciones activas"}</p>
+      </div>
     </div>
   );
 }

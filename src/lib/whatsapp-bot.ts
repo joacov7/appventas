@@ -416,7 +416,21 @@ export async function computarRespuesta(waId: string, texto: string, esPrimerCon
   if (HELP_TRIGGERS.test(text)) return R(textos.asesor);
   if (HOURS_TRIGGERS.test(text)) return R(textos.horarios);
   if (ORDER_TRIGGERS.test(text)) {
-    return `¡Perfecto! Podés hacer tu pedido directo desde la tienda 🛒\n\n👉 ${APP_URL}\n\nMúltiples medios de pago y envío a todo el país.`;
+    // No prometer medios de pago ni condiciones de envío fijas: usar la política
+    // vigente configurada por el administrador.
+    const politica = await loadPoliticaVentas();
+    const condiciones = politica.activa
+      ? [
+          politica.medios_pago ? `💳 Medios de pago: ${politica.medios_pago}.` : "",
+          politica.envio ? `📦 Envíos: ${politica.envio}` : "",
+        ].filter(Boolean).join("\\n")
+      : "";
+    return [
+      "¡Perfecto! 🛒 Podés iniciar tu compra desde nuestra tienda:",
+      APP_URL,
+      condiciones,
+      "Si necesitás ayuda para elegir o finalizar el pedido, escribime y te asistimos 🙂",
+    ].filter(Boolean).join("\\n\\n");
   }
 
   // ¿Hay intención concreta de producto? (comando de precio, categoría o match)

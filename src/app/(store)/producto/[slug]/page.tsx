@@ -36,14 +36,38 @@ export default function ProductPage() {
   const [showCuotas, setShowCuotas] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/productos/${slug}`)
-      .then((r) => r.json())
-      .then((data) => {
-        const p = { ...data, variants: data.variants.map((v: ProductVariantPublic) => ({ ...v, price: Number(v.price) })) };
+    const controller = new AbortController();
+
+    async function loadProduct() {
+      try {
+        const response = await fetch(`/api/productos/${slug}`, { signal: controller.signal });
+        if (!response.ok) {
+          setProduct(null);
+          return;
+        }
+
+        const data = await response.json();
+        if (!data || !Array.isArray(data.variants)) {
+          setProduct(null);
+          return;
+        }
+
+        const p = {
+          ...data,
+          variants: data.variants.map((v: ProductVariantPublic) => ({ ...v, price: Number(v.price) })),
+        };
         setProduct(p);
         setSelectedVariant(p.variants[0] ?? null);
-        setLoading(false);
-      });
+      } catch {
+        if (!controller.signal.aborted) setProduct(null);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+
+    setLoading(true);
+    loadProduct();
+    return () => controller.abort();
   }, [slug]);
 
   function handleVariantSelect(v: ProductVariantPublic) {
@@ -292,7 +316,9 @@ export default function ProductPage() {
 
           {/* Stock urgencia */}
           <div>
-            {!hasStock ? (
+            {!selectedVariant ? (
+              <Badge variant="warning">Consultar disponibilidad</Badge>
+            ) : !hasStock ? (
               <Badge variant="danger">Sin stock</Badge>
             ) : isLowStock ? (
               <div className="flex items-center gap-2 bg-orange-50 border border-orange-200 rounded-xl px-3 py-2">

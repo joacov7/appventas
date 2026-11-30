@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ShoppingBag, Menu, X, Store } from "lucide-react";
+import { ShoppingBag, Menu, X, Store, Home, ClipboardList } from "lucide-react";
+import { useStoreFlags } from "@/hooks/useStoreFlags";
 import { useCartStore } from "@/store/cartStore";
 import { CartDrawer } from "@/components/store/CartDrawer";
 import { Button } from "@/components/ui/Button";
@@ -12,6 +13,7 @@ export function Navbar() {
   const [cartOpen, setCartOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const totalItems = useCartStore((s) => s.getTotalItems());
+  const { modoMayorista } = useStoreFlags();
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoAltura, setLogoAltura] = useState(40);
   const [storeName, setStoreName] = useState("Regionales por Mayor");
@@ -92,6 +94,15 @@ export function Navbar() {
         )}
       </header>
 
+      {modoMayorista && (
+        <nav aria-label="Navegación móvil mayorista" className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
+          <div className="mx-auto grid h-16 max-w-lg grid-cols-3">
+            <Link href="/" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 hover:text-emerald-700"><Home size={20} /><span>Inicio</span></Link>
+            <Link href="/productos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 hover:text-emerald-700"><ShoppingBag size={20} /><span>Catálogo</span></Link>
+            <Link href="/portal/pedidos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 hover:text-emerald-700"><ClipboardList size={20} /><span>Mis pedidos</span></Link>
+          </div>
+        </nav>
+      )}
       <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />
     </>
   );

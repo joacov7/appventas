@@ -88,37 +88,60 @@ export async function POST(req: NextRequest) {
       MP_STATUS_MAP[mpStatus] ?? "PENDING";
     const orderStatus: OrderStatus = ORDER_STATUS_MAP[transactionStatus];
 
-    // Actualizar transacción y orden en una transacción atómica
-    await prisma.$transaction([
-      prisma.transaction.upsert({
+    // El cambio de estado es atómico e idempotente: una notificación repetida
+    // no vuelve a descontar stock ni dispara otra confirmación.
+    const shouldProcessApproved = await prisma.$transaction(async (tx) => {
+      await tx.transaction.upsert({
         where: { mpPaymentId: String(paymentId) },
         create: {
           orderId: externalRef,
           mpPaymentId: String(paymentId),
           mpExternalRef: externalRef,
+          status: transactionStatus === "APPROVED" ? "PENDING" : transactionStatus,
+          statusDetail: payment.status_detail ?? null,
+          paymentMethodId: payment.payment_method_id ?? null,
+          paymentTypeId: payment.payment_type_id ?? null,
+          amount: payment.transaction_amount ? String(payment.transaction_amount) : null,
+          rawResponse: payment as object,
+        },
+        update: {
+          statusDetail: payment.status_detail ?? null,
+          rawResponse: payment as object,
+        },
+      });
+
+      const transition = await tx.transaction.updateMany({
+        where: { mpPaymentId: String(paymentId), status: { not: transactionStatus } },
+        data: {
           status: transactionStatus,
           statusDetail: payment.status_detail ?? null,
           paymentMethodId: payment.payment_method_id ?? null,
           paymentTypeId: payment.payment_type_id ?? null,
-          amount: payment.transaction_amount
-            ? String(payment.transaction_amount)
-            : null,
-          rawResponse: payment as object,
+          amount: payment.transaction_amount ? String(payment.transaction_amount) : null,
         },
-        update: {
-          status: transactionStatus,
-          statusDetail: payment.status_detail ?? null,
-          rawResponse: payment as object,
-        },
-      }),
-      prisma.order.update({
-        where: { id: externalRef },
-        data: { status: orderStatus },
-      }),
-    ]);
+      });
 
-    // Si el pago fue aprobado, decrementar stock y enviar emails
-    if (transactionStatus === "APPROVED") {
+      await tx.order.update({ where: { id: externalRef }, data: { status: orderStatus } });
+
+      if (transactionStatus !== "APPROVED" || transition.count !== 1) return false;
+
+      const orderForStock = await tx.order.findUnique({
+        where: { id: externalRef },
+        include: { items: true },
+      });
+      if (!orderForStock) return false;
+
+      for (const item of orderForStock.items) {
+        await tx.productVariant.update({
+          where: { id: item.variantId },
+          data: { stock: { decrement: item.quantity } },
+        });
+      }
+      return true;
+    });
+
+    // Sólo la primera transición a APPROVED dispara la confirmación.
+    if (shouldProcessApproved) {
       const order = await prisma.order.findUnique({
         where: { id: externalRef },
         include: {
@@ -132,17 +155,7 @@ export async function POST(req: NextRequest) {
       });
 
       if (order) {
-        // Decrementar stock
-        await Promise.all(
-          order.items.map((item) =>
-            prisma.productVariant.update({
-              where: { id: item.variantId },
-              data: { stock: { decrement: item.quantity } },
-            })
-          )
-        );
-
-        // Enviar emails (no bloqueamos si falla)
+      // Enviar emails (no bloqueamos si falla)
         const addr = order.shippingAddress as Record<string, string> | null;
         const emailData = {
           orderId: order.id,

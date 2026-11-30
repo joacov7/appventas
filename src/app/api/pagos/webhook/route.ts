@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await ensureSchema("marketing");
+    await ensureSchema("marketing", "ordenes");
 
     const transactionStatus: TransactionStatus =
       MP_STATUS_MAP[mpStatus] ?? "PENDING";
@@ -218,6 +218,14 @@ export async function POST(req: NextRequest) {
       });
 
       if (transactionStatus === "APPROVED") {
+        // Una reserva de cupón pasa a consumida sólo cuando el pago se aprueba.
+        await tx.$executeRawUnsafe(
+          `UPDATE coupon_reservations
+              SET status = 'CONSUMED', updated_at = NOW()
+            WHERE order_id = $1 AND status = 'RESERVED'`,
+          externalRef
+        );
+
         // El referido se contabiliza sólo cuando el pago queda aprobado.
         // La clave única por order_id evita duplicar usos ante webhooks repetidos.
         const pendingReferral = await tx.$queryRawUnsafe<{

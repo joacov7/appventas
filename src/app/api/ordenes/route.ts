@@ -131,6 +131,7 @@ export async function POST(req: NextRequest) {
     let couponDiscount = 0;
     let couponId: string | null = null;
     let couponMaxUses: number | null = null;
+    let couponExpiresAt: Date | null = null;
 
     if (body.couponCode && !esMayorista) {
       const coupon = await prisma.coupon.findUnique({ where: { code: body.couponCode.toUpperCase() } });
@@ -153,6 +154,7 @@ export async function POST(req: NextRequest) {
         : money(Math.min(Number(coupon.value), grossSubtotal));
       couponId = coupon.id;
       couponMaxUses = coupon.maxUses;
+      couponExpiresAt = coupon.expiresAt;
     }
 
     let referralDiscount = 0;
@@ -236,6 +238,7 @@ export async function POST(req: NextRequest) {
             id: couponId,
             active: true,
             ...(couponMaxUses !== null ? { uses: { lt: couponMaxUses } } : {}),
+            ...(couponExpiresAt ? { expiresAt: { gt: new Date() } } : {}),
           },
           data: { uses: { increment: 1 } },
         });

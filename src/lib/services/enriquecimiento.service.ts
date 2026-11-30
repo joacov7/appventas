@@ -84,7 +84,7 @@ export async function enriquecerLote(limit = 10): Promise<ResultadoEnriquecer> {
   await ensureSchema("captacion");
   const filas: any[] = await (prisma as any).$queryRawUnsafe(
     `SELECT id, website, instagram, facebook, evidencia FROM prospectos
-     WHERE website IS NOT NULL AND website <> '' AND email IS NULL AND enriquecido_en IS NULL
+     WHERE website IS NOT NULL AND website <> '' AND enriquecido_en IS NULL
      ORDER BY puntos DESC NULLS LAST LIMIT ${Math.min(Math.max(limit, 1), 20)}`
   );
 

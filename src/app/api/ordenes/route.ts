@@ -140,15 +140,17 @@ export async function POST(req: NextRequest) {
       if (coupon.expiresAt && coupon.expiresAt < new Date()) {
         return NextResponse.json({ error: "El cupón está vencido." }, { status: 400 });
       }
-      if (coupon.maxUses && coupon.uses >= coupon.maxUses) {
+      if (coupon.maxUses !== null && coupon.uses >= coupon.maxUses) {
         return NextResponse.json({ error: "El cupón alcanzó su límite de usos." }, { status: 400 });
       }
       if (coupon.minAmount && baseSubtotal < Number(coupon.minAmount)) {
         return NextResponse.json({ error: `El cupón requiere una compra mínima de $${Number(coupon.minAmount).toLocaleString("es-AR")}.` }, { status: 400 });
       }
+      // Los cupones se aplican sobre el subtotal ya ajustado por escala,
+      // evitando que el descuento acumulado supere el valor de los productos.
       couponDiscount = coupon.type === "PERCENT"
-        ? money(baseSubtotal * Number(coupon.value) / 100)
-        : money(Math.min(Number(coupon.value), baseSubtotal));
+        ? money(grossSubtotal * Number(coupon.value) / 100)
+        : money(Math.min(Number(coupon.value), grossSubtotal));
       couponId = coupon.id;
       couponMaxUses = coupon.maxUses;
     }
@@ -164,9 +166,12 @@ export async function POST(req: NextRequest) {
       if (!referrals.length || !referrals[0].activo) {
         return NextResponse.json({ error: "El código de referido ya no es válido." }, { status: 400 });
       }
+      if (emailPedido && referrals[0].email.trim().toLowerCase() === emailPedido.trim().toLowerCase()) {
+        return NextResponse.json({ error: "No podés utilizar tu propio código de referido." }, { status: 400 });
+      }
       const referralPct = Number(process.env.REFERIDOS_DESCUENTO_PCT ?? 10);
       if (Number.isFinite(referralPct) && referralPct > 0) {
-        referralDiscount = money(baseSubtotal * Math.min(referralPct, 100) / 100);
+        referralDiscount = money(grossSubtotal * Math.min(referralPct, 100) / 100);
         validatedReferralCode = referrals[0].codigo;
       }
     }

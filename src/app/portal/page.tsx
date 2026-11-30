@@ -12,15 +12,15 @@ export default async function PortalHome() {
   return (
     <>
       <PortalHeader />
-      <main className="max-w-3xl mx-auto px-4 py-8 space-y-6">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 md:pb-10">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Hola 👋</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Hola 👋</h1>
           <p className="text-sm text-gray-500">{ses?.email} · precios mayoristas</p>
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
           <Link href="/productos"
-            className="group bg-white rounded-2xl border border-gray-100 p-5 hover:border-emerald-200 hover:shadow-sm transition-all">
+            className="group min-h-28 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition-all hover:border-emerald-200 hover:shadow-md sm:p-5">
             <div className="flex items-start gap-4">
               <div className="p-3 rounded-xl bg-emerald-50 text-emerald-600"><ShoppingBag size={22} /></div>
               <div>

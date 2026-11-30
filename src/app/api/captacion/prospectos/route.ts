@@ -136,6 +136,7 @@ export async function GET(req: NextRequest) {
   const estado = sp.get("estado");
   const zona = sp.get("zona")?.trim();
   const tipoCliente = sp.get("tipo_cliente");
+  const perfilId = sp.get("perfil_id");
   // Paginado: sin límite el navegador no aguanta una cartera de miles.
   const limit = Math.min(Math.max(Number(sp.get("limit")) || 200, 1), 500);
   const offset = Math.max(Number(sp.get("offset")) || 0, 0);
@@ -144,6 +145,7 @@ export async function GET(req: NextRequest) {
   const args: any[] = [];
   if (estado) { args.push(estado); cond.push("estado = $" + args.length); }
   if (tipoCliente === "revendedor" || tipoCliente === "corporativo") { args.push(tipoCliente); cond.push("(tipo_cliente = $" + args.length + " OR tipo_cliente IS NULL)"); }
+  if (perfilId) { args.push(perfilId); cond.push("(perfil_id = $" + args.length + " OR perfil_id IS NULL)"); }
   if (zona)   { args.push(`%${zona}%`); cond.push(`provincia ILIKE $${args.length}`); }
   const where = cond.length ? `WHERE ${cond.join(" AND ")}` : "";
   // Mejor puntuados primero (los A arriba de todo); lo sin puntuar, al final por fecha.

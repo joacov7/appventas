@@ -155,7 +155,7 @@ export async function POST(req: NextRequest) {
       });
 
       if (order) {
-      // Enviar emails (no bloqueamos si falla)
+        // Enviar emails (no bloqueamos si falla)
         const addr = order.shippingAddress as Record<string, string> | null;
         const emailData = {
           orderId: order.id,

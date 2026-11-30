@@ -31,18 +31,20 @@ export async function GET(req: NextRequest) {
   for (const candidate of candidates) {
     try {
       const didRelease = await prisma.$transaction(async (tx) => {
+        // Mantener el mismo orden de locks que el webhook (orden → reserva)
+        // evita deadlocks cuando el pago se aprueba mientras corre la limpieza.
+        const order = await tx.$queryRawUnsafe<{ status: string }[]>(
+          `SELECT status FROM orders WHERE id = $1 FOR UPDATE`,
+          candidate.order_id
+        );
+        if (!order[0] || order[0].status !== "PENDING") return false;
+
         const reservation = await tx.$queryRawUnsafe<{ coupon_id: string; status: string }[]>(
           `SELECT coupon_id, status FROM coupon_reservations
             WHERE order_id = $1 FOR UPDATE`,
           candidate.order_id
         );
         if (!reservation[0] || reservation[0].status !== "RESERVED") return false;
-
-        const order = await tx.$queryRawUnsafe<{ status: string }[]>(
-          `SELECT status FROM orders WHERE id = $1 FOR UPDATE`,
-          candidate.order_id
-        );
-        if (!order[0] || order[0].status !== "PENDING") return false;
 
         const payment = await tx.transaction.findFirst({
           where: { orderId: candidate.order_id, mpPaymentId: { not: null } },

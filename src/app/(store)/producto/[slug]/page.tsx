@@ -172,12 +172,12 @@ export default function ProductPage() {
       </div>
     )}
 
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="mx-auto max-w-6xl px-3 py-5 sm:px-6 sm:py-8 lg:px-8">
       <Link href="/productos" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-900 mb-6">
         <ArrowLeft size={16} /> Volver al catálogo
       </Link>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-10">
         {/* Galería */}
         <div className="flex flex-col gap-3">
           {/* Imagen principal */}
@@ -219,7 +219,7 @@ export default function ProductPage() {
             <span className="text-xs uppercase tracking-widest text-gray-400">{product.category.name}</span>
           )}
 
-          <h1 className="text-3xl font-bold text-gray-900">{product.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{product.name}</h1>
 
           {selectedVariant?.sku && (
             <p className="text-xs text-gray-400 -mt-2">Código: <span className="font-mono text-gray-600">{selectedVariant.sku}</span></p>
@@ -299,9 +299,9 @@ export default function ProductPage() {
                   <div className="flex items-center border border-gray-200 rounded-xl overflow-hidden">
                     <button
                       onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                      className="px-3 py-2 text-gray-600 hover:bg-gray-50 text-lg font-medium"
+                      className="min-h-11 min-w-11 px-3 py-2 text-gray-600 hover:bg-gray-50 text-lg font-medium"
                     >−</button>
-                    <span className="px-4 py-2 text-sm font-semibold text-gray-900 min-w-[40px] text-center">{quantity}</span>
+                    <span className="min-w-[44px] px-3 py-2 text-sm font-semibold text-gray-900 text-center">{quantity}</span>
                     <button
                       onClick={() => setQuantity((q) => Math.min(selectedVariant.stock, q + 1))}
                       className="px-3 py-2 text-gray-600 hover:bg-gray-50 text-lg font-medium"
@@ -335,7 +335,7 @@ export default function ProductPage() {
           </div>
 
           {/* CTAs */}
-          <div className="flex flex-col sm:flex-row gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row">
             <Button size="lg" onClick={handleAddToCart} disabled={!hasStock} className="flex-1">
               <ShoppingCart size={18} />
               {added ? "¡Agregado al carrito!" : "Agregar al carrito"}

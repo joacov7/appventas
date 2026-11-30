@@ -318,6 +318,6 @@ export async function saveBotMenu(input: BotMenuConfig): Promise<void> {
 export function renderBotMenu(config: BotMenuConfig): string {
   const activas = [...config.opciones].filter(o => o.activo).sort((a,b) => Number(a.numero)-Number(b.numero));
   return activas.length
-    ? `¿En qué puedo ayudarte?\\n\\n${activas.map(o => `${o.numero}️⃣ *${o.titulo}*`).join("\\n")}\\n\\nRespondé con el número de la opción que necesitás 👇`
+    ? `¿En qué puedo ayudarte?\n\n${activas.map(o => `${o.numero}️⃣ *${o.titulo}*`).join("\n")}\n\nRespondé con el número de la opción que necesitás 👇`
     : "¿En qué puedo ayudarte? Escribime qué necesitás y te ayudo.";
 }

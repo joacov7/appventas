@@ -194,7 +194,13 @@ export async function POST(req: NextRequest) {
       if (!referrals.length || !referrals[0].activo) {
         return NextResponse.json({ error: "El código de referido ya no es válido." }, { status: 400 });
       }
-      if (emailPedido && referrals[0].email.trim().toLowerCase() === emailPedido.trim().toLowerCase()) {
+      // Para clientes autenticados, no confiar en el email enviado por el navegador:
+      // también validar siempre contra el email real de la sesión.
+      const buyerEmails = [emailPedido, session?.user?.email]
+        .filter((email): email is string => typeof email === "string" && email.trim().length > 0)
+        .map((email) => email.trim().toLowerCase());
+      const referrerEmail = referrals[0].email.trim().toLowerCase();
+      if (buyerEmails.includes(referrerEmail)) {
         return NextResponse.json({ error: "No podés utilizar tu propio código de referido." }, { status: 400 });
       }
       const referralPct = Number(process.env.REFERIDOS_DESCUENTO_PCT ?? 10);

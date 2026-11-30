@@ -658,6 +658,15 @@ export default function CaptacionPage() {
           </div>
           {/* Buscador */}
           <div className="bg-white rounded-2xl border p-5 mb-5 shadow-sm">
+            <div className="mb-4 rounded-xl bg-sky-50 border border-sky-100 p-3 text-sm text-sky-950">
+              <p className="font-semibold mb-1">Cómo hacer una búsqueda</p>
+              <ol className="list-decimal pl-5 space-y-1 text-xs sm:text-sm">
+                <li>Escribí una ciudad o provincia (por ejemplo, <b>Gualeguay</b>).</li>
+                <li>Marcá los rubros que querés encontrar.</li>
+                <li>Elegí la fuente: <b>OSM</b> para buscar gratis o <b>Google</b> para intentar obtener teléfonos y sitios web.</li>
+                <li>Los resultados se guardan en este perfil comercial y aparecen debajo para que los puedas revisar.</li>
+              </ol>
+            </div>
             <div className="flex flex-col sm:flex-row gap-3 mb-3">
               <div className="flex-1">
                 <label className="text-sm font-medium text-gray-700">Provincia o ciudad</label>
@@ -666,8 +675,9 @@ export default function CaptacionPage() {
                   onChange={(e) => setPZona(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && buscarProspectos()}
                   className="mt-1 w-full border rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
-                  placeholder="Ej: Córdoba, Rosario, Mendoza"
+                  placeholder="Ej: Gualeguay, Entre Ríos"
                 />
+                <p className="text-[11px] text-gray-400 mt-1">Para una búsqueda local, empezá por una ciudad. Para ampliar, usá el barrido por provincia.</p>
               </div>
               <div className="sm:w-48">
                 <label className="text-sm font-medium text-gray-700">País</label>
@@ -684,19 +694,30 @@ export default function CaptacionPage() {
                   className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-5 py-2.5 rounded-xl text-sm font-medium"
                   title="Fuente OpenStreetMap (gratis)">
                   {pBuscando ? <RefreshCw size={16} className="animate-spin" /> : <Search size={16} />}
-                  {pBuscando ? "Buscando..." : "Buscar (OSM)"}
+                  {pBuscando ? "Buscando gratis..." : "Buscar gratis (OSM)"}
                 </button>
                 <button onClick={buscarPlaces} disabled={pBuscando || gBuscando || !!barrido}
                   className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-2.5 rounded-xl text-sm font-medium"
                   title="Google Places: trae teléfono y web (tiene costo por búsqueda)">
                   {gBuscando ? <RefreshCw size={16} className="animate-spin" /> : <MapPin size={16} />}
-                  {gBuscando ? "Buscando..." : "Google"}
+                  {gBuscando ? "Consultando Google..." : "Google · con contactos"}
                 </button>
                 <button onClick={barrerProvincia} disabled={pBuscando || gBuscando || !!barrido}
                   className="flex items-center gap-2 border border-emerald-600 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 px-4 py-2.5 rounded-xl text-sm font-medium"
                   title="Recorre todas las ciudades de la provincia con OSM (gratis)">
                   <Store size={16} /> Barrer provincia
                 </button>
+              </div>
+            </div>
+
+            <div className="mt-3 mb-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-3">
+                <b className="text-emerald-800">OpenStreetMap · Gratis</b>
+                <p className="text-emerald-900 mt-1">Encuentra comercios registrados en el mapa. Puede traer menos teléfonos y datos de contacto.</p>
+              </div>
+              <div className="rounded-lg border border-blue-100 bg-blue-50 p-3">
+                <b className="text-blue-800">Google Places · Puede tener costo</b>
+                <p className="text-blue-900 mt-1">Busca negocios y suele aportar teléfono o web. Se controla con el límite mensual configurado.</p>
               </div>
             </div>
 
@@ -763,6 +784,11 @@ export default function CaptacionPage() {
             )}
 
             {/* Gasto de Google Places del mes */}
+            {pMsg && (
+              <div role="status" className={`mb-3 rounded-xl border px-3 py-2 text-sm ${/error|rechazó|falta|límite|no se pudo|sin resultados|no encontr/i.test(pMsg) ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}>
+                {pMsg}
+              </div>
+            )}
             {presu && (
               <p className="text-xs text-gray-400 mb-1">
                 Google Places este mes: <b className={presu.gasto_usd >= presu.limite_usd ? "text-red-500" : "text-gray-600"}>~US${presu.gasto_usd}</b> de US${presu.limite_usd} ({presu.requests} búsquedas) ·{" "}

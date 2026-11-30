@@ -766,6 +766,7 @@ export default function CatalogosPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [generating, setGenerating] = useState(false);
   const [enviandoBot, setEnviandoBot] = useState(false);
   const [botMsg, setBotMsg] = useState("");
@@ -806,13 +807,25 @@ export default function CatalogosPage() {
 
   async function save() {
     setSaving(true);
-    await fetch("/api/catalogos", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tipo, config: cfg }),
-    });
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    setSaved(false);
+    setSaveError("");
+    try {
+      const response = await fetch("/api/catalogos", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tipo, config: cfg }),
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(detail || `Error HTTP ${response.status}`);
+      }
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (error) {
+      console.error("Error guardando catálogo:", error);
+      setSaveError("No se pudo guardar. Revisá tu conexión e intentá nuevamente.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   // Construye el PDF y devuelve la instancia jsPDF + nombre de archivo.
@@ -858,16 +871,19 @@ export default function CatalogosPage() {
         wrapper.style.cssText = `position:fixed;left:-9999px;top:0;width:${PAGE_WIDTH_PX}px;background:white;`;
         document.body.appendChild(wrapper);
         const root = createRoot(wrapper);
-        await new Promise<void>(resolve => {
-          root.render(component);
-          // Give React + images time to paint
-          setTimeout(resolve, 300);
-        });
-        const node = wrapper.firstElementChild as HTMLElement;
-        const dataUrl = await toJpeg(node, { quality: 0.92, pixelRatio: 2 });
-        root.unmount();
-        document.body.removeChild(wrapper);
-        return dataUrl;
+        try {
+          await new Promise<void>(resolve => {
+            root.render(component);
+            // Give React + images time to paint
+            setTimeout(resolve, 300);
+          });
+          const node = wrapper.firstElementChild as HTMLElement | null;
+          if (!node) throw new Error("No se pudo renderizar la página del catálogo.");
+          return await toJpeg(node, { quality: 0.92, pixelRatio: 2 });
+        } finally {
+          root.unmount();
+          wrapper.remove();
+        }
       }
 
       // Inject cached data URLs into a product list copy (imagen + imagenes)
@@ -1075,6 +1091,7 @@ export default function CatalogosPage() {
             className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 rounded-xl text-sm font-medium">
             {saved ? <><Check size={15} /> Guardado</> : <><Check size={15} /> {saving ? "Guardando..." : "Guardar"}</>}
           </button>
+          {saveError && <p role="alert" className="text-xs text-red-600 mt-2">{saveError}</p>}
         </div>
       </div>
 

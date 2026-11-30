@@ -27,7 +27,7 @@ interface Fila {
   lat: number | null;
   lon: number | null;
   estado: string;
-  mensaje_abordaje: string | null;
+  mensaje_abordaje: string | null;\n  perfil_id?: string | null;
 }
 
 // Normaliza el nombre para comparar: minúsculas, sin acentos ni sufijos societarios.
@@ -203,7 +203,7 @@ export async function deduplicarProspectos(): Promise<ResultadoDedup> {
 
   const filas: Fila[] = await (prisma as any).$queryRawUnsafe(
     `SELECT id, nombre, rubro, direccion, telefono, telefono_norm, website, instagram, facebook,
-            email, provincia, lat, lon, estado, mensaje_abordaje FROM prospectos`
+            email, provincia, lat, lon, estado, mensaje_abordaje, perfil_id FROM prospectos`
   );
 
   // Un mismo prospecto puede ganar en la Fase A y volver a fusionarse en la B:
@@ -238,7 +238,7 @@ export async function deduplicarProspectos(): Promise<ResultadoDedup> {
     const nombreNorm = normalizarNombre(f.nombre);
     if (!f.telefono_norm || !nombreNorm) continue;
     const provinciaNorm = (f.provincia || "").toLowerCase().trim();
-    const clave = `${f.telefono_norm}|${nombreNorm}|${provinciaNorm}`;
+    const clave = `${f.perfil_id ?? "default"}|${f.telefono_norm}|${nombreNorm}|${provinciaNorm}`;
     if (!porTel.has(clave)) porTel.set(clave, []);
     porTel.get(clave)!.push(f);
   }
@@ -271,7 +271,7 @@ export async function deduplicarProspectos(): Promise<ResultadoDedup> {
     if (idsFusionados.has(f.id)) continue;
     const nb = normalizarNombre(f.nombre);
     if (!nb) continue;
-    const k = `${(f.provincia ?? "").toLowerCase()}|${nb}`;
+    const k = `${f.perfil_id ?? "default"}|${(f.provincia ?? "").toLowerCase()}|${nb}`;
     if (!porNombre.has(k)) porNombre.set(k, []);
     porNombre.get(k)!.push(f);
   }

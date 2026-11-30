@@ -245,6 +245,28 @@ async function getFeaturedProducts() {
   });
 }
 
+// Recomendaciones prudentes: solo artículos activos, con stock y de la misma
+// categoría del producto consultado. No se inventan relaciones ni combos.
+async function getCategoryRecommendations(categoryId: string, excludeIds: string[]) {
+  return prisma.product.findMany({
+    where: {
+      active: true,
+      categoryId,
+      id: { notIn: excludeIds },
+      variants: { some: { active: true, stock: { gt: 0 } } },
+    },
+    include: {
+      variants: {
+        where: { active: true, stock: { gt: 0 } },
+        orderBy: { price: "asc" },
+        take: 1,
+      },
+    },
+    orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
+    take: 3,
+  });
+}
+
 function formatARS(n: number) {
   return new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 0 }).format(n);
 }
@@ -351,7 +373,27 @@ ${APP_URL}`;
     : seg === "mayorista"
       ? `\n\n📦 Precios mayoristas por cantidad.`
       : "";
-  return `🔍 Resultado para "${query}":\n\n${lines.join("\n\n")}${nota}`;
+
+  // Solo sugerimos alternativas cuando la búsqueda devuelve un único
+  // producto y hay categoría definida. Nunca armamos combos ni descuentos.
+  const principal = products.length === 1 ? products[0] : null;
+  const recomendados: any[] = principal?.categoryId
+    ? await getCategoryRecommendations(principal.categoryId, [principal.id])
+    : [];
+  let bloqueRecomendados = "";
+  if (recomendados.length) {
+    const mayRecomendados = seg === "minorista"
+      ? {}
+      : await preciosMayoristas(recomendados.map(p => p.id));
+    const sugerencias = recomendados.map(p => {
+      const v = p.variants[0];
+      const { precio, esMayorista } = precioDesde(Number(v.price), p.id, seg, mayRecomendados);
+      return `• *${p.name}* — desde ${formatARS(precio)}${esMayorista ? " (mayorista)" : ""}\n  ${APP_URL}/producto/${p.slug}`;
+    });
+    bloqueRecomendados = `\n\n🧉 *También podés mirar de esta categoría:*\n\n${sugerencias.join("\n\n")}`;
+  }
+
+  return `🔍 Resultado para "${query}":\n\n${lines.join("\n\n")}${bloqueRecomendados}${nota}`;
 }
 
 // ── Main message handler ──────────────────────────────────────────────────────

@@ -64,7 +64,6 @@ export default function ProductPage() {
       }
     }
 
-    setProduct(null);
     loadProduct();
     return () => controller.abort();
   }, [slug]);

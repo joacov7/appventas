@@ -16,7 +16,6 @@ import type { ProductPublic, ProductVariantPublic } from "@/types/product";
 import { VolumePricing } from "@/components/store/VolumePricing";
 import { SubscribeReposicion } from "@/components/store/SubscribeReposicion";
 import { CuotasModal } from "@/components/store/CuotasModal";
-import { useTiers } from "@/hooks/useTiers";
 
 const LOW_STOCK_THRESHOLD = 5;
 
@@ -31,7 +30,6 @@ export default function ProductPage() {
   const [lightbox, setLightbox] = useState<number | null>(null);
   const addItem = useCartStore((s) => s.addItem);
   const viewers = useViewers(slug);
-  useTiers();
   const { modoMayorista } = useStoreFlags();
   const [quantity, setQuantity] = useState(1);
   const [showCuotas, setShowCuotas] = useState(false);

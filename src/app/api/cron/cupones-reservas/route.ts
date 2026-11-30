@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ensureSchema } from "@/lib/db/schema";
+import { getMpPayment } from "@/lib/mercadopago";
 
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -51,6 +52,19 @@ export async function GET(req: NextRequest) {
           select: { id: true },
         });
         if (payment) return false;
+
+        // Consultar también Mercado Pago: el pago puede existir aunque el webhook
+        // todavía no haya persistido su mpPaymentId en nuestra base.
+        // Si MP no responde, la excepción aborta esta liberación (fail closed).
+        const mpPayments = await getMpPayment().search({
+          options: {
+            external_reference: candidate.order_id,
+            sort: "date_created",
+            criteria: "desc",
+            limit: 20,
+          },
+        });
+        if ((mpPayments.results?.length ?? 0) > 0) return false;
 
         await tx.coupon.updateMany({
           where: { id: reservation[0].coupon_id, uses: { gt: 0 } },

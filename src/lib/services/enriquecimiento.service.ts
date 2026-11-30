@@ -35,7 +35,21 @@ async function bajarHtml(url: string): Promise<string | null> {
   }
 }
 
-function normalizarUrl(website: string): string {
+
+function extraerTextoVisible(html: string): string {
+  return html
+    .replace(/<(script|style|noscript|svg)[^>]*>[\\s\\S]*?<\\/\\1>/gi, " ")
+    .replace(/<!--([\\s\\S]*?)-->/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;|&#34;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .slice(0, 12000);
+}
+\nfunction normalizarUrl(website: string): string {
   const w = website.trim();
   return w.startsWith("http") ? w : `https://${w}`;
 }
@@ -68,7 +82,7 @@ export interface ResultadoEnriquecer {
 export async function enriquecerLote(limit = 10): Promise<ResultadoEnriquecer> {
   await ensureSchema("captacion");
   const filas: any[] = await (prisma as any).$queryRawUnsafe(
-    `SELECT id, website, instagram, facebook FROM prospectos
+    `SELECT id, website, instagram, facebook, evidencia FROM prospectos
      WHERE website IS NOT NULL AND website <> '' AND email IS NULL AND enriquecido_en IS NULL
      ORDER BY puntos DESC NULLS LAST LIMIT ${Math.min(Math.max(limit, 1), 20)}`
   );
@@ -84,7 +98,7 @@ export async function enriquecerLote(limit = 10): Promise<ResultadoEnriquecer> {
 
       let email: string | null = null;
       let ig: string | null = null;
-      let fb: string | null = null;
+      let fb: string | null = null;\n      const textos: string[] = [];
 
       const home = await bajarHtml(url);
       if (home) {
@@ -99,7 +113,7 @@ export async function enriquecerLote(limit = 10): Promise<ResultadoEnriquecer> {
           const contacto = linkContacto(home, url);
           if (contacto) {
             const html2 = await bajarHtml(contacto);
-            if (html2) email = extraerEmail(html2, dominio);
+            if (html2) {\n              email = extraerEmail(html2, dominio);\n              const textoContacto = extraerTextoVisible(html2);\n              if (textoContacto) textos.push(textoContacto.slice(0, 4000));\n            }
           }
         }
       }

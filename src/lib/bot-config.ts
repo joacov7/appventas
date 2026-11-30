@@ -250,3 +250,74 @@ export function render(texto: string, vars: { link: string; tienda: string }): s
     .replaceAll("{link}", vars.link)
     .replaceAll("{tienda}", vars.tienda);
 }
+
+
+// ─── Menú numérico configurable ──────────────────────────────────────────────
+// El número y el orden son datos, no lógica fija. Las acciones disponibles
+// se resuelven en whatsapp-bot.ts para mantener centralizado el comportamiento.
+export type BotMenuAction = "catalogo" | "regalos" | "consultar" | "asesor" | "horarios" | "mensaje";
+export interface BotMenuOption {
+  numero: string;
+  titulo: string;
+  accion: BotMenuAction;
+  activo: boolean;
+  mensaje?: string;
+}
+export interface BotMenuConfig { opciones: BotMenuOption[] }
+
+export const BOT_MENU_DEFAULT: BotMenuConfig = {
+  opciones: [
+    { numero: "1", titulo: "Ver catálogo", accion: "catalogo", activo: true },
+    { numero: "2", titulo: "Regalos empresariales / personalizados", accion: "regalos", activo: true },
+    { numero: "3", titulo: "Consultar un producto", accion: "consultar", activo: true },
+    { numero: "4", titulo: "Hablar con un asesor", accion: "asesor", activo: true },
+  ],
+};
+
+export async function loadBotMenu(): Promise<BotMenuConfig> {
+  try {
+    await ensureSchema("config");
+    const rows: any[] = await (prisma as any).$queryRawUnsafe(
+      `SELECT config FROM catalog_config WHERE tipo = 'bot_menu'`);
+    const raw = rows[0]?.config;
+    if (!raw || !Array.isArray(raw.opciones)) return BOT_MENU_DEFAULT;
+    const opciones = raw.opciones.map((o: any) => ({
+      numero: String(o.numero ?? "").trim(),
+      titulo: String(o.titulo ?? "").trim(),
+      accion: (["catalogo","regalos","consultar","asesor","horarios","mensaje"].includes(o.accion) ? o.accion : "mensaje") as BotMenuAction,
+      activo: o.activo !== false,
+      mensaje: String(o.mensaje ?? "").slice(0, 1500),
+    })).filter((o: BotMenuOption) => /^[1-9]$/.test(o.numero) && o.titulo);
+    return { opciones: opciones.length ? opciones : BOT_MENU_DEFAULT.opciones };
+  } catch { return BOT_MENU_DEFAULT; }
+}
+
+export async function saveBotMenu(input: BotMenuConfig): Promise<void> {
+  await ensureSchema("config");
+  if (!Array.isArray(input?.opciones) || input.opciones.length > 9) throw new Error("El menú admite hasta 9 opciones.");
+  const opciones = input.opciones.map(o => ({
+    numero: String(o.numero ?? "").trim(),
+    titulo: String(o.titulo ?? "").trim().slice(0, 100),
+    accion: o.accion,
+    activo: o.activo !== false,
+    mensaje: String(o.mensaje ?? "").trim().slice(0, 1500),
+  }));
+  const numeros = opciones.filter(o => o.activo).map(o => o.numero);
+  if (opciones.some(o => !/^[1-9]$/.test(o.numero) || !o.titulo || !["catalogo","regalos","consultar","asesor","horarios","mensaje"].includes(o.accion))) {
+    throw new Error("Revisá los números, títulos y acciones del menú.");
+  }
+  if (new Set(numeros).size !== numeros.length) throw new Error("No puede haber números repetidos en opciones activas.");
+  if (opciones.some(o => o.accion === "mensaje" && o.activo && !o.mensaje)) throw new Error("Las opciones de mensaje personalizado necesitan un texto.");
+  await (prisma as any).$executeRawUnsafe(
+    `INSERT INTO catalog_config (tipo, config) VALUES ('bot_menu', $1::jsonb)
+     ON CONFLICT (tipo) DO UPDATE SET config = $1::jsonb, updated_at = NOW()`,
+    JSON.stringify({ opciones })
+  );
+}
+
+export function renderBotMenu(config: BotMenuConfig): string {
+  const activas = [...config.opciones].filter(o => o.activo).sort((a,b) => Number(a.numero)-Number(b.numero));
+  return activas.length
+    ? `¿En qué puedo ayudarte?\n\n${activas.map(o => `${o.numero}️⃣ *${o.titulo}*`).join("\n")}\n\nRespondé con el número de la opción que necesitás 👇`
+    : "¿En qué puedo ayudarte? Escribime qué necesitás y te ayudo.";
+}

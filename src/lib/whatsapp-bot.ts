@@ -5,7 +5,7 @@ import {
   type Segmento, detectarSegmento, interpretarRespuestaSegmento, preguntaSegmento,
   getContacto, setSegmento, marcarEsperandoSegmento, botSilenciado,
 } from "@/lib/whatsapp-segmento";
-import { loadBotTextos, loadBotCatalogo, loadBotIA, loadPoliticaVentas, politicaVentasPrompt, render, type BotTextos } from "@/lib/bot-config";
+import { loadBotTextos, loadBotCatalogo, loadBotIA, loadPoliticaVentas, loadBotMenu, renderBotMenu, politicaVentasPrompt, render, type BotTextos } from "@/lib/bot-config";
 import { loadAclaraciones } from "@/lib/services/aclaraciones.service";
 
 // Palabras que disparan el envío de las aclaraciones/condiciones.
@@ -366,6 +366,8 @@ export async function computarRespuesta(waId: string, texto: string, esPrimerCon
   const textos = await loadBotTextos();
   const tienda = await nombreTienda();
   const R = (t: string) => render(t, { link: APP_URL, tienda });
+  const menuConfig = await loadBotMenu();
+  const menu = renderBotMenu(menuConfig);
 
   const contacto = await getContacto(waId);
 
@@ -379,14 +381,24 @@ export async function computarRespuesta(waId: string, texto: string, esPrimerCon
     await marcarEsperandoSegmento(waId, false);
   }
 
-  // Selección del menú por número exacto (1=catálogo, 2=regalos, 3=consultar, 4=asesor).
-  const soloNumero = /^([1-4])$/.exec(text.trim())?.[1];
-  if (soloNumero === "1") return await catalogMessage(textos, tienda, contacto.segmento ?? "minorista");
-  if (soloNumero === "3") return R(textos.consultar);
-  if (soloNumero === "4") return R(textos.asesor);
+  // Selección numérica configurable: el número se resuelve contra el menú guardado.
+  const soloNumero = /^([1-9])$/.exec(text.trim())?.[1];
+  const opcion = soloNumero ? menuConfig.opciones.find(o => o.activo && o.numero === soloNumero) : undefined;
+  if (opcion) {
+    switch (opcion.accion) {
+      case "catalogo": return await catalogMessage(textos, tienda, contacto.segmento ?? "minorista");
+      case "regalos":
+        await setSegmento(waId, "empresarial");
+        return R(textos.regalos);
+      case "consultar": return R(textos.consultar);
+      case "asesor": return R(textos.asesor);
+      case "horarios": return R(textos.horarios);
+      case "mensaje": return R(opcion.mensaje ?? "");
+    }
+  }
 
-  // Opción "Regalos empresariales / personalizados": fija empresarial y cotiza.
-  if (soloNumero === "2" || REGALOS_TRIGGERS.test(text)) {
+  // Las palabras clave siguen funcionando aunque cambie el orden del menú.
+  if (REGALOS_TRIGGERS.test(text)) {
     await setSegmento(waId, "empresarial");
     const pref = esPrimerContacto && !esSaludo ? `${R(textos.bienvenida)}\n\n` : "";
     return `${pref}${R(textos.regalos)}`;
@@ -406,7 +418,7 @@ export async function computarRespuesta(waId: string, texto: string, esPrimerCon
 
   // Saludo suelto (mensaje corto) → menú. Si el saludo viene con un pedido
   // ("hola quiero el catálogo"), seguimos para atender el pedido.
-  if (esSaludo && text.trim().length <= 16) return R(textos.menu);
+  if (esSaludo && text.trim().length <= 16) return menu;
 
   // Ver catálogo → lista de categorías (no necesita saber el segmento aún).
   if (CATALOG_TRIGGERS.test(text)) {
@@ -452,7 +464,7 @@ export async function computarRespuesta(waId: string, texto: string, esPrimerCon
     // No es producto ni comando reconocido: primero probamos con la IA (si está
     // activa); si no, menú amable (o acuse si es empresa).
     const ia = !esSaludo ? await respuestaIA(waId, text, segEfectivo, tienda) : null;
-    response = ia ?? (segEfectivo === "empresarial" ? R(textos.cotizacion_recibida) : R(textos.menu));
+    response = ia ?? (segEfectivo === "empresarial" ? R(textos.cotizacion_recibida) : menu);
   }
 
   if (esPrimerContacto && !esSaludo) response = `${R(textos.bienvenida)}\n\n${response}`;

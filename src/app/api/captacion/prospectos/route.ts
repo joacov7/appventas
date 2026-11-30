@@ -64,7 +64,7 @@ function normFacebook(v?: string): string | null {
 // Ámbito geográfico para Overpass: un área (relación/way) o un bounding box
 // (para ciudades/pueblos mapeados solo como nodo, que no definen un área).
 type Ambito =
-  | { kind: "area"; areaId: number; displayName: string }
+  | { kind: "area"; osmType: "relation" | "way"; osmId: number; displayName: string }
   | { kind: "bbox"; bbox: [number, number, number, number]; displayName: string }; // south,west,north,east
 
 // Geocodifica "zona, país" a un ámbito de Overpass usando Nominatim.
@@ -83,10 +83,12 @@ async function geocodeArea(zona: string, pais: string): Promise<Ambito | null> {
   const arr: any[] = await res.json();
   const hit = arr[0];
   if (!hit) return null;
-  // Overpass area id: relation -> 3600000000 + id ; way -> 2400000000 + id
+  // No construir IDs de área sumando offsets: Overpass dejó de admitir
+  // ese método para ways. map_to_area resuelve relations y ways correctamente.
   const osmId = Number(hit.osm_id);
-  if (hit.osm_type === "relation") return { kind: "area", areaId: 3600000000 + osmId, displayName: hit.display_name };
-  if (hit.osm_type === "way")      return { kind: "area", areaId: 2400000000 + osmId, displayName: hit.display_name };
+  if ((hit.osm_type === "relation" || hit.osm_type === "way") && Number.isFinite(osmId)) {
+    return { kind: "area", osmType: hit.osm_type, osmId, displayName: hit.display_name };
+  }
   // Nodo (pueblo chico): usamos su bounding box. Nominatim lo da como
   // [south, north, west, east] en strings.
   const bb = hit.boundingbox;
@@ -118,7 +120,9 @@ function buildQuery(ambito: Ambito, seleccionados: { key: string; value: string 
         : `nwr["${key}"~"^(${vals.join("|")})$"]["name"]${filtro};`
     )
     .join("\n      ");
-  const encabezado = ambito.kind === "area" ? `area(${ambito.areaId})->.z;` : "";
+  const encabezado = ambito.kind === "area"
+    ? `${ambito.osmType === "relation" ? "rel" : "way"}(${ambito.osmId});map_to_area->.z;`
+    : "";
   return `
     [out:json][timeout:20];
     ${encabezado}

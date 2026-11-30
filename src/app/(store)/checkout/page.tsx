@@ -208,15 +208,6 @@ function CheckoutContent() {
         body: JSON.stringify({ email: data.email }),
       }).catch(() => {});
 
-      // register referral use
-      if (validatedRefCode) {
-        fetch("/api/referidos", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ codigo: validatedRefCode, emailComprador: data.email, orderId: order.id }),
-        }).catch(() => {});
-      }
-
       // persist email for referral share on success page
       sessionStorage.setItem("checkout_email", data.email);
 

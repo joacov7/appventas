@@ -60,6 +60,20 @@ export async function POST(req: NextRequest) {
     await ensureSchema("ordenes");
     const session = await auth();
     const body = createOrderSchema.parse(await req.json());
+    // Consolidar renglones repetidos para validar y descontar el stock total real
+    // por variante, no cada renglón por separado.
+    const quantitiesByVariant = new Map<string, number>();
+    for (const item of body.items) {
+      quantitiesByVariant.set(
+        item.variantId,
+        (quantitiesByVariant.get(item.variantId) ?? 0) + item.quantity
+      );
+    }
+    body.items = Array.from(quantitiesByVariant, ([variantId, quantity]) => ({
+      variantId,
+      quantity,
+      unitPrice: 0,
+    }));
     const esMayorista = body.canal === "mayorista";
 
     let emailPedido = body.guestEmail ?? null;

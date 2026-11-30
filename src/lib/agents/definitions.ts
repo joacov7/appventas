@@ -434,7 +434,7 @@ export const AGENTS: AgentDef[] = [
           // Si existe teléfono, la tool crea una acción pendiente; la política
           // del engine bloquea siempre el envío hasta aprobación humana.
           if (s.telefono) {
-            await ctx.tool("enviar_whatsapp", { to: s.telefono, texto: s.mensaje_sugerido });
+            await ctx.tool("enviar_whatsapp", { to: s.telefono, texto: s.mensaje_sugerido, prospectoId: s.id });
             propuestas++;
           }
           await ctx.recommend({

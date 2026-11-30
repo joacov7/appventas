@@ -244,28 +244,46 @@ export async function POST(req: NextRequest) {
   let data: any = null;
   let lastStatus = 0;
   let lastErr = "";
-  // Presupuesto total para Overpass: evita consumir los 60s de la función
-  // probando tres mirrors que pueden quedar esperando ante consultas pesadas.
-  const overpassDeadline = Date.now() + 36000;
-  for (const endpoint of ENDPOINTS) {
-    const remaining = overpassDeadline - Date.now();
-    if (remaining < 2500) break;
+  const headers = {
+    "Content-Type": "application/x-www-form-urlencoded",
+    Accept: "application/json",
+    "User-Agent": "AppVentas/1.0 (prospector; contacto tienda)",
+  };
+  // Consultamos dos mirrors en paralelo: si uno está saturado, el otro puede
+  // responder sin esperar dos timeouts consecutivos. El tercero queda como
+  // respaldo para no multiplicar innecesariamente la carga sobre Overpass.
+  const consultar = async (endpoint: string, timeoutMs: number) => {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) {
+      const error: any = new Error(`Overpass respondió ${res.status}`);
+      error.status = res.status;
+      throw error;
+    }
+    return await res.json();
+  };
+
+  try {
+    const resultados = await Promise.any([
+      consultar(ENDPOINTS[0], 16000),
+      consultar(ENDPOINTS[1], 16000),
+    ]);
+    data = resultados;
+  } catch (error: any) {
+    const errores = Array.isArray(error?.errors) ? error.errors : [error];
+    const estados = errores.map((e: any) => e?.status).filter(Boolean);
+    lastStatus = estados[estados.length - 1] ?? 0;
+    lastErr = errores.map((e: any) => e?.message).filter(Boolean).join("; ");
+    // Solo si fallan ambos primeros mirrors, probamos el tercero.
     try {
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Accept: "application/json",
-          "User-Agent": "AppVentas/1.0 (prospector; contacto tienda)",
-        },
-        body,
-        signal: AbortSignal.timeout(Math.min(12000, remaining)),
-      });
-      if (res.ok) { data = await res.json(); break; }
-      lastStatus = res.status;
-      // 429/504/502/406: probar el siguiente mirror dentro del presupuesto.
-    } catch (e: any) {
-      lastErr = e?.message ?? "error";
+      data = await consultar(ENDPOINTS[2], 12000);
+    } catch (fallbackError: any) {
+      lastStatus = fallbackError?.status ?? lastStatus;
+      lastErr = fallbackError?.message ?? lastErr;
     }
   }
 

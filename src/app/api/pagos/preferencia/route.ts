@@ -93,8 +93,14 @@ export async function POST(req: NextRequest) {
         };
       }
 
+      const preferenceCreatedAt = new Date();
+      const preferenceExpiresAt = new Date(preferenceCreatedAt.getTime() + 30 * 60 * 1000);
       const preference = await getMpPreference().create({
+        requestOptions: { idempotencyKey: `appventas-preference-${order.id}` },
         body: {
+          expires: true,
+          expiration_date_from: preferenceCreatedAt.toISOString(),
+          expiration_date_to: preferenceExpiresAt.toISOString(),
           external_reference: order.id,
           items: [
             ...order.items.map((item) => ({

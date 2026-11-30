@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Users, RefreshCw, Plus, Trash2, X, MessageCircle, Search, Store, Phone, Globe, Instagram, Facebook, ExternalLink, MapPin, Clock, BarChart2 } from "lucide-react";
 import { esProbableFijo } from "@/lib/telefono";
 
+type PerfilCaptacion = { id: string; nombre: string; descripcion?: string; activo: boolean };
+
 type Prospecto = {
   id: number;
   tipo_cliente?: "revendedor" | "corporativo" | null;
@@ -124,6 +126,8 @@ export default function CaptacionPage() {
   const [pZona, setPZona] = useState("");
   const [pPais, setPPais] = useState("Argentina");
   const [pConsulta, setPConsulta] = useState("");
+  const [perfiles, setPerfiles] = useState<PerfilCaptacion[]>([]);
+  const [perfilId, setPerfilId] = useState("mates-regionales");
   const [tipoCliente, setTipoCliente] = useState<"revendedor" | "corporativo">("revendedor");
   const [pRubros, setPRubros] = useState<string[]>(["regaleria", "tabaqueria", "bazar"]);
   const [pBuscando, setPBuscando] = useState(false);
@@ -160,6 +164,7 @@ export default function CaptacionPage() {
     if (estado) params.set("estado", estado);
     if (zonaVistaRef.current) params.set("zona", zonaVistaRef.current);
     params.set("tipo_cliente", tipoCliente);
+    params.set("perfil_id", perfilId);
     const res = await fetch(`/api/captacion/prospectos?${params}`);
     if (res.ok) {
       const data: Prospecto[] = await res.json();
@@ -176,7 +181,8 @@ export default function CaptacionPage() {
     fetchProspectos(pFiltro || undefined);
   }
 
-  useEffect(() => { fetchProspectos(); }, [tipoCliente]);
+  useEffect(() => { fetchProspectos(); }, [tipoCliente, perfilId]);
+  useEffect(() => { fetch("/api/captacion/perfiles").then(r => r.ok ? r.json() : []).then(d => setPerfiles(Array.isArray(d) ? d.filter((p: PerfilCaptacion) => p.activo) : [])).catch(() => {}); }, []);
 
   async function buscarProspectos() {
     if (!pZona.trim()) { setPMsg("Escribí una provincia o ciudad"); return; }
@@ -186,7 +192,7 @@ export default function CaptacionPage() {
       const res = await fetch("/api/captacion/prospectos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", rubros: pRubros, tipo_cliente: tipoCliente }),
+        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", rubros: pRubros, tipo_cliente: tipoCliente, perfil_id: perfilId }),
       });
       const data = await res.json();
       if (!res.ok) { setPMsg(data.error ?? "Error en la búsqueda"); return; }
@@ -209,7 +215,7 @@ export default function CaptacionPage() {
       const res = await fetch("/api/captacion/places", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", rubros: pRubros }),
+        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", rubros: pRubros, perfil_id: perfilId }),
       });
       const data = await res.json();
       if (!res.ok) { setPMsg(data.error ?? "Error en la búsqueda"); return; }
@@ -231,7 +237,7 @@ export default function CaptacionPage() {
       const res = await fetch("/api/captacion/places", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", consulta: pConsulta.trim(), tipo_cliente: tipoCliente }),
+        body: JSON.stringify({ zona: pZona.trim(), pais: pPais.trim() || "Argentina", consulta: pConsulta.trim(), tipo_cliente: tipoCliente, perfil_id: perfilId }),
       });
       const data = await res.json();
       if (!res.ok) { setPMsg(data.error ?? "Error en la búsqueda específica"); return; }
@@ -614,6 +620,14 @@ export default function CaptacionPage() {
               <button onClick={() => { setTipoCliente("corporativo"); setPRubros(["industria", "empresa", "cooperativa"]); setSeleccionados([]); }} className={`rounded-xl border px-3 py-3 text-left ${tipoCliente === "corporativo" ? "border-blue-500 bg-blue-50 text-blue-800" : "border-gray-200 text-gray-600"}`}><span className="block text-sm font-semibold">Empresas / regalos corporativos</span><span className="block text-xs mt-1">Compras por volumen y personalizados</span></button>
             </div>
             <p className="text-xs text-gray-500 mt-2">{tipoCliente === "revendedor" ? "Comercios con posible afinidad para mates, regionales y regalos." : "Organizaciones con posible necesidad de regalos, kits o productos personalizados."}</p>
+          </div>
+          {/* Perfil de captación: el motor se reutiliza cambiando esta configuración */}
+          <div className="bg-white rounded-2xl border p-4 mb-3 shadow-sm">
+            <label className="block text-sm font-semibold text-gray-800 mb-2">Perfil comercial de esta búsqueda</label>
+            <select value={perfilId} onChange={e => setPerfilId(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-sm bg-white">
+              {perfiles.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            </select>
+            <p className="text-xs text-gray-500 mt-2">El perfil define qué negocios son relevantes. Podés crear otros perfiles para proyectos y rubros diferentes.</p>
           </div>
           {/* Buscador */}
           <div className="bg-white rounded-2xl border p-5 mb-5 shadow-sm">

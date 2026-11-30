@@ -121,6 +121,7 @@ export async function POST(req: NextRequest) {
     }, 0));
     let couponDiscount = 0;
     let couponId: string | null = null;
+    let couponMaxUses: number | null = null;
 
     if (body.couponCode && !esMayorista) {
       const coupon = await prisma.coupon.findUnique({ where: { code: body.couponCode.toUpperCase() } });
@@ -140,6 +141,7 @@ export async function POST(req: NextRequest) {
         ? money(baseSubtotal * Number(coupon.value) / 100)
         : money(Math.min(Number(coupon.value), baseSubtotal));
       couponId = coupon.id;
+      couponMaxUses = coupon.maxUses;
     }
 
     let referralDiscount = 0;
@@ -202,7 +204,16 @@ export async function POST(req: NextRequest) {
       });
 
       if (couponId) {
-        await tx.coupon.update({ where: { id: couponId }, data: { uses: { increment: 1 } } });
+        // Reserva el uso con una condición atómica para evitar superar maxUses.
+        const couponUse = await tx.coupon.updateMany({
+          where: {
+            id: couponId,
+            active: true,
+            ...(couponMaxUses !== null ? { uses: { lt: couponMaxUses } } : {}),
+          },
+          data: { uses: { increment: 1 } },
+        });
+        if (couponUse.count !== 1) throw new Error("COUPON_LIMIT_REACHED");
       }
       return created;
     });
@@ -217,6 +228,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error.issues }, { status: 400 });
     }
     console.error("[ORDER_ERROR]", error);
+    if (error instanceof Error && error.message === "COUPON_LIMIT_REACHED") {
+      return NextResponse.json({ error: "El cupón alcanzó su límite de usos." }, { status: 409 });
+    }
     const msg = error instanceof Error ? error.message : "Error al crear la orden";
     return NextResponse.json({ error: `Error al crear la orden: ${msg}` }, { status: 500 });
   }

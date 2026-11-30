@@ -287,7 +287,7 @@ export async function POST(req: NextRequest) {
       facebook: normFacebook(t["contact:facebook"] ?? t.facebook),
       lat: el.lat ?? el.center?.lat ?? null,
       lon: el.lon ?? el.center?.lon ?? null,
-      osm_id: `${el.type}/${el.id}`,
+      osm_id: `${perfilId}/${el.type}/${el.id}`,
       tipo_cliente: tipoCliente,
     };
   }).filter(p => p.nombre);

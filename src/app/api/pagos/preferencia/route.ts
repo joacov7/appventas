@@ -42,6 +42,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Orden no encontrada" }, { status: 404 });
     }
 
+    if (order.status !== "PENDING") {
+      return NextResponse.json({ error: "Esta orden ya no está pendiente de pago." }, { status: 409 });
+    }
+
     // Las órdenes de usuarios requieren sesión del titular.
     if (order.userId) {
       if (order.userId !== session?.user?.id) {

@@ -115,6 +115,10 @@ export async function POST(req: NextRequest) {
     });
 
     const grossSubtotal = money(pricedItems.reduce((sum, item) => sum + item.lineTotal, 0));
+    const baseSubtotal = money(body.items.reduce((sum, item) => {
+      const variant = variants.find((v) => v.id === item.variantId)!;
+      return sum + Number(variant.price) * item.quantity;
+    }, 0));
     let couponDiscount = 0;
     let couponId: string | null = null;
 
@@ -129,12 +133,12 @@ export async function POST(req: NextRequest) {
       if (coupon.maxUses && coupon.uses >= coupon.maxUses) {
         return NextResponse.json({ error: "El cupón alcanzó su límite de usos." }, { status: 400 });
       }
-      if (coupon.minAmount && grossSubtotal < Number(coupon.minAmount)) {
+      if (coupon.minAmount && baseSubtotal < Number(coupon.minAmount)) {
         return NextResponse.json({ error: `El cupón requiere una compra mínima de $${Number(coupon.minAmount).toLocaleString("es-AR")}.` }, { status: 400 });
       }
       couponDiscount = coupon.type === "PERCENT"
-        ? money(grossSubtotal * Number(coupon.value) / 100)
-        : money(Math.min(Number(coupon.value), grossSubtotal));
+        ? money(baseSubtotal * Number(coupon.value) / 100)
+        : money(Math.min(Number(coupon.value), baseSubtotal));
       couponId = coupon.id;
     }
 
@@ -151,7 +155,7 @@ export async function POST(req: NextRequest) {
       }
       const referralPct = Number(process.env.REFERIDOS_DESCUENTO_PCT ?? 10);
       if (Number.isFinite(referralPct) && referralPct > 0) {
-        referralDiscount = money(grossSubtotal * Math.min(referralPct, 100) / 100);
+        referralDiscount = money(baseSubtotal * Math.min(referralPct, 100) / 100);
         validatedReferralCode = referrals[0].codigo;
       }
     }

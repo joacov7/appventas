@@ -79,30 +79,11 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ valid: true, codigo: rows[0].codigo, descuentoPct });
 }
 
-// PATCH /api/referidos — register a use (called after order created)
-export async function PATCH(req: NextRequest) {
-  const { codigo, emailComprador, orderId } = await req.json();
-  if (!codigo) return NextResponse.json({ error: "codigo requerido" }, { status: 400 });
-
-  await ensureTable();
-  const descuentoPct = Number(process.env.REFERIDOS_DESCUENTO_PCT ?? 10);
-
-  await (prisma as any).$executeRawUnsafe(
-    `UPDATE referidos SET usos = usos + 1 WHERE codigo = $1`, codigo
+// El uso del referido se registra exclusivamente desde el webhook,
+// cuando Mercado Pago confirma el pago. No aceptar incrementos desde el cliente.
+export async function PATCH() {
+  return NextResponse.json(
+    { error: "El uso del referido se registra al aprobarse el pago." },
+    { status: 410 }
   );
-  await (prisma as any).$executeRawUnsafe(
-    `INSERT INTO referido_usos (codigo, email_comprador, order_id, descuento_pct) VALUES ($1, $2, $3, $4)`,
-    codigo, emailComprador ?? null, orderId ?? null, descuentoPct
-  );
-
-  // Notify referrer
-  const referrer = await (prisma as any).$queryRawUnsafe(
-    `SELECT email FROM referidos WHERE codigo = $1`, codigo
-  );
-  if (referrer.length > 0) {
-    const { sendReferralNotification } = await import("@/lib/emails");
-    sendReferralNotification({ referrerEmail: referrer[0].email, codigo }).catch(console.error);
-  }
-
-  return NextResponse.json({ ok: true });
 }

@@ -269,6 +269,13 @@ export async function POST(req: NextRequest) {
           data: { uses: { increment: 1 } },
         });
         if (couponUse.count !== 1) throw new Error("COUPON_LIMIT_REACHED");
+        await tx.$executeRawUnsafe(
+          `INSERT INTO coupon_reservations (order_id, coupon_id, status, expires_at)
+           VALUES ($1, $2, 'RESERVED', NOW() + INTERVAL '35 minutes')
+           ON CONFLICT (order_id) DO NOTHING`,
+          created.id,
+          couponId
+        );
       }
       return created;
     });

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { sendWhatsAppMessage, sendWhatsAppMedia } from "@/lib/whatsapp-bot";
+import { registrarInteraccion } from "@/lib/services/prospectos.service";
 
 export interface ConversacionPendiente {
   wa_id: string;
@@ -53,7 +54,7 @@ export async function conversacionesPendientes(limitConv = 10): Promise<Conversa
 }
 
 // Envía un WhatsApp y lo registra en el historial.
-export async function enviarWhatsapp(to: string, texto: string): Promise<{ ok: boolean; enviado: boolean }> {
+export async function enviarWhatsapp(to: string, texto: string, prospectoId?: number): Promise<{ ok: boolean; enviado: boolean; error?: string }> {
   const env = await sendWhatsAppMessage(to, texto);
   try {
     await (prisma as any).$executeRawUnsafe(
@@ -61,13 +62,18 @@ export async function enviarWhatsapp(to: string, texto: string): Promise<{ ok: b
       to, texto, env.wamId ?? null, env.ok ? "sent" : "failed"
     );
   } catch { /* no crítico */ }
-  // Esta vía es respuesta de un humano/agente → el bot se calla para ese contacto.
+  if (!env.ok) return { ok: false, enviado: false, error: env.error ?? "No se pudo enviar el mensaje" };
+
+  // Solo un envío aceptado por Meta cuenta como interacción comercial.
+  if (prospectoId != null) {
+    await registrarInteraccion(prospectoId, { tipo: "contacto", canal: "whatsapp", detalle: texto });
+  }
+  // Esta vía es respuesta de un humano/agente → el bot se calla solo si se envió.
   try {
     const { marcarAtendidoHumano } = await import("@/lib/whatsapp-segmento");
     await marcarAtendidoHumano(to);
   } catch { /* no crítico */ }
-  const conectado = !!process.env.WHATSAPP_ACCESS_TOKEN && !!process.env.WHATSAPP_PHONE_NUMBER_ID;
-  return { ok: true, enviado: conectado };
+  return { ok: true, enviado: true };
 }
 
 // Envía una imagen o PDF (por URL) y lo registra en el historial.

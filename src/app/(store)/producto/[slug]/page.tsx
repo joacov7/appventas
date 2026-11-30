@@ -11,7 +11,7 @@ import { formatPrice, formatCuotas } from "@/lib/utils";
 import { useStoreFlags } from "@/hooks/useStoreFlags";
 import { useCartStore } from "@/store/cartStore";
 import { useViewers } from "@/hooks/useViewers";
-import { WhatsAppButton, buildWaLink } from "@/components/store/WhatsAppButton";
+import { WhatsAppButton } from "@/components/store/WhatsAppButton";
 import type { ProductPublic, ProductVariantPublic } from "@/types/product";
 import { VolumePricing } from "@/components/store/VolumePricing";
 import { SubscribeReposicion } from "@/components/store/SubscribeReposicion";
@@ -24,13 +24,14 @@ export default function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
   const [product, setProduct] = useState<ProductPublic | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<ProductVariantPublic | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedSlug, setLoadedSlug] = useState<string | null>(null);
+  const loading = loadedSlug !== slug;
   const [added, setAdded] = useState(false);
   const [activeImg, setActiveImg] = useState(0);
   const [lightbox, setLightbox] = useState<number | null>(null);
   const addItem = useCartStore((s) => s.addItem);
   const viewers = useViewers(slug);
-  const tiers = useTiers();
+  useTiers();
   const { modoMayorista } = useStoreFlags();
   const [quantity, setQuantity] = useState(1);
   const [showCuotas, setShowCuotas] = useState(false);
@@ -61,11 +62,11 @@ export default function ProductPage() {
       } catch {
         if (!controller.signal.aborted) setProduct(null);
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) setLoadedSlug(slug);
       }
     }
 
-    setLoading(true);
+    setProduct(null);
     loadProduct();
     return () => controller.abort();
   }, [slug]);

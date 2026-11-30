@@ -118,7 +118,7 @@ export async function POST(req: NextRequest) {
     let j = 1;
     for (const p of chunk) {
       values.push(`(${j++},${j++},${j++},${j++},${j++},${j++},${j++},${j++},${j++},${j++},${j++})`);
-      params.push(p.nombre, consultaFinal ? `Búsqueda específica: ${consultaFinal}` : p.rubro, p.direccion, p.telefono, p.website, zonaLabel, p.lat, p.lon, `gplaces/${p.placeId}`, tipoCliente, perfilId);
+      params.push(p.nombre, consultaFinal ? `Búsqueda específica: ${consultaFinal}` : p.rubro, p.direccion, p.telefono, p.website, zonaLabel, p.lat, p.lon, `gplaces/${perfilId}/${p.placeId}`, tipoCliente, perfilId);
     }
     await (prisma as any).$executeRawUnsafe(`
       INSERT INTO prospectos (nombre, rubro, direccion, telefono, website, provincia, lat, lon, osm_id, tipo_cliente, perfil_id)

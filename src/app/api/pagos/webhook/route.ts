@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMpPayment } from "@/lib/mercadopago";
 import { prisma } from "@/lib/prisma";
+import { ensureSchema } from "@/lib/db/schema";
 import { createHmac, timingSafeEqual } from "crypto";
 import type { TransactionStatus, OrderStatus } from "@prisma/client";
 import { sendOrderConfirmationToCustomer, sendNewOrderNotificationToAdmin } from "@/lib/emails";
@@ -100,6 +101,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    await ensureSchema("marketing");
+
     const transactionStatus: TransactionStatus =
       MP_STATUS_MAP[mpStatus] ?? "PENDING";
     const orderStatus: OrderStatus = ORDER_STATUS_MAP[transactionStatus];
@@ -190,6 +193,23 @@ export async function POST(req: NextRequest) {
         where: { id: externalRef },
         data: { status: orderStatus },
       });
+
+      if (transactionStatus === "APPROVED") {
+        // El referido se contabiliza sólo cuando el pago queda aprobado.
+        // La clave única por order_id evita duplicar usos ante webhooks repetidos.
+        await tx.$executeRawUnsafe(
+          `WITH inserted AS (
+             INSERT INTO referido_usos (codigo, email_comprador, order_id, descuento_pct)
+             SELECT codigo, email_comprador, order_id, descuento_pct
+               FROM referido_pedidos WHERE order_id = $1
+             ON CONFLICT (order_id) WHERE order_id IS NOT NULL DO NOTHING
+             RETURNING codigo
+           )
+           UPDATE referidos SET usos = usos + 1
+            WHERE codigo IN (SELECT codigo FROM inserted)`,
+          externalRef
+        );
+      }
 
       return transactionStatus === "APPROVED";
     });

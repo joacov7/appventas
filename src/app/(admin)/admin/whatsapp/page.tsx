@@ -340,7 +340,7 @@ function WhatsAppMenuEditor() {
       </div>
       <div className="bg-gray-50 rounded-xl p-3">
         <p className="text-xs font-semibold text-gray-600 mb-2">Vista previa del menú</p>
-        <p className="text-sm whitespace-pre-wrap">{opciones.filter(o => o.activo).sort((a,b) => Number(a.numero)-Number(b.numero)).map(o => `${o.numero}️⃣ ${o.titulo}`).join("\\n") || "Sin opciones activas"}</p>
+        <p className="text-sm whitespace-pre-wrap">{opciones.filter(o => o.activo).sort((a,b) => Number(a.numero)-Number(b.numero)).map(o => `${o.numero}️⃣ ${o.titulo}`).join("\n") || "Sin opciones activas"}</p>
       </div>
     </div>
   );

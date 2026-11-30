@@ -92,11 +92,11 @@ export function ProductCard({ product }: ProductCardProps) {
       </Link>
 
       {/* Info */}
-      <div className="flex flex-col gap-1.5 p-4 flex-1">
+      <div className="flex flex-1 flex-col gap-1.5 p-2.5 sm:p-4">
         {product.category && (
           <span className="text-xs text-gray-400 uppercase tracking-wide">{product.category.name}</span>
         )}
-        <h3 className="font-semibold text-gray-900 line-clamp-2 leading-snug">
+        <h3 className="min-h-10 text-sm font-semibold leading-snug text-gray-900 line-clamp-2 sm:text-base">
           <Link href={`/producto/${product.slug}`} className="hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-600 rounded-sm">
             {product.name}
           </Link>
@@ -104,7 +104,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
         <div className="mt-auto pt-2 space-y-1.5">
           <div className="flex items-center justify-between">
-            <p className="text-lg font-bold text-emerald-700">
+            <p className="text-base font-bold text-emerald-700 sm:text-lg">
               {product.variants.length > 1 && "Desde "}
               {minPrice !== null ? formatPrice(minPrice) : "Consultar precio"}
             </p>

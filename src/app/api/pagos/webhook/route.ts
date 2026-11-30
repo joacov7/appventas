@@ -197,22 +197,32 @@ export async function POST(req: NextRequest) {
       if (transactionStatus === "APPROVED") {
         // El referido se contabiliza sólo cuando el pago queda aprobado.
         // La clave única por order_id evita duplicar usos ante webhooks repetidos.
-        await tx.$executeRawUnsafe(
-          `WITH inserted AS (
-             INSERT INTO referido_usos (codigo, email_comprador, order_id, descuento_pct)
-             SELECT codigo, email_comprador, order_id, descuento_pct
-               FROM referido_pedidos WHERE order_id = $1
-             ON CONFLICT (order_id) WHERE order_id IS NOT NULL DO NOTHING
-             RETURNING codigo
-           )
-           UPDATE referidos SET usos = usos + 1
-            WHERE codigo IN (SELECT codigo FROM inserted)`,
+        const pendingReferral = await tx.$queryRawUnsafe<{
+          codigo: string;
+          email_comprador: string | null;
+          descuento_pct: number;
+        }[]>(
+          `SELECT codigo, email_comprador, descuento_pct
+             FROM referido_pedidos WHERE order_id = $1
+             FOR UPDATE`,
           externalRef
         );
-        await tx.$executeRawUnsafe(
-          `DELETE FROM referido_pedidos WHERE order_id = $1`,
-          externalRef
-        );
+        if (pendingReferral[0]) {
+          const referral = pendingReferral[0];
+          await tx.$executeRawUnsafe(
+            `INSERT INTO referido_usos (codigo, email_comprador, order_id, descuento_pct)
+             VALUES ($1, $2, $3, $4)`,
+            referral.codigo, referral.email_comprador, externalRef, referral.descuento_pct
+          );
+          await tx.$executeRawUnsafe(
+            `UPDATE referidos SET usos = usos + 1 WHERE codigo = $1`,
+            referral.codigo
+          );
+          await tx.$executeRawUnsafe(
+            `DELETE FROM referido_pedidos WHERE order_id = $1`,
+            externalRef
+          );
+        }
       }
 
       return transactionStatus === "APPROVED";

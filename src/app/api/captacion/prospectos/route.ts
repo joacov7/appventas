@@ -136,6 +136,7 @@ export async function GET(req: NextRequest) {
   const estado = sp.get("estado");
   const zona = sp.get("zona")?.trim();
   const tipoCliente = sp.get("tipo_cliente");
+  const perfilId = sp.get("perfil_id");
   // Paginado: sin límite el navegador no aguanta una cartera de miles.
   const limit = Math.min(Math.max(Number(sp.get("limit")) || 200, 1), 500);
   const offset = Math.max(Number(sp.get("offset")) || 0, 0);
@@ -144,6 +145,7 @@ export async function GET(req: NextRequest) {
   const args: any[] = [];
   if (estado) { args.push(estado); cond.push("estado = $" + args.length); }
   if (tipoCliente === "revendedor" || tipoCliente === "corporativo") { args.push(tipoCliente); cond.push("(tipo_cliente = $" + args.length + " OR tipo_cliente IS NULL)"); }
+  if (perfilId) { args.push(perfilId); cond.push("(perfil_id = $" + args.length + " OR perfil_id IS NULL)"); }
   if (zona)   { args.push(`%${zona}%`); cond.push(`provincia ILIKE $${args.length}`); }
   const where = cond.length ? `WHERE ${cond.join(" AND ")}` : "";
   // Mejor puntuados primero (los A arriba de todo); lo sin puntuar, al final por fecha.
@@ -202,6 +204,7 @@ export async function POST(req: NextRequest) {
 
   const { zona, rubros, pais } = payload;
   const tipoCliente = ["revendedor", "corporativo"].includes(payload.tipo_cliente) ? payload.tipo_cliente : null;
+  const perfilId = String(payload.perfil_id || "mates-regionales").trim().slice(0,60);
   if (!zona?.trim()) return NextResponse.json({ error: "Zona (provincia o ciudad) requerida" }, { status: 400 });
   const paisFinal = (pais?.trim() || "Argentina");
 
@@ -284,7 +287,7 @@ export async function POST(req: NextRequest) {
       facebook: normFacebook(t["contact:facebook"] ?? t.facebook),
       lat: el.lat ?? el.center?.lat ?? null,
       lon: el.lon ?? el.center?.lon ?? null,
-      osm_id: `${el.type}/${el.id}`,
+      osm_id: `${perfilId}/${el.type}/${el.id}`,
       tipo_cliente: tipoCliente,
     };
   }).filter(p => p.nombre);
@@ -307,11 +310,11 @@ export async function POST(req: NextRequest) {
     const paramsArr: any[] = [];
     let idx = 1;
     for (const p of chunk) {
-      values.push(`(${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++})`);
-      paramsArr.push(p.nombre, p.rubro, p.direccion, p.telefono, p.website, p.instagram, p.facebook, zonaLabel, p.lat, p.lon, p.osm_id, p.tipo_cliente);
+      values.push(`(${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++},${idx++})`);
+      paramsArr.push(p.nombre, p.rubro, p.direccion, p.telefono, p.website, p.instagram, p.facebook, zonaLabel, p.lat, p.lon, p.osm_id, p.tipo_cliente, perfilId);
     }
     await (prisma as any).$executeRawUnsafe(`
-      INSERT INTO prospectos (nombre, rubro, direccion, telefono, website, instagram, facebook, provincia, lat, lon, osm_id, tipo_cliente)
+      INSERT INTO prospectos (nombre, rubro, direccion, telefono, website, instagram, facebook, provincia, lat, lon, osm_id, tipo_cliente, perfil_id)
       VALUES ${values.join(",")}
       ON CONFLICT (osm_id) DO UPDATE SET
         nombre    = EXCLUDED.nombre,
@@ -322,7 +325,8 @@ export async function POST(req: NextRequest) {
         instagram = COALESCE(EXCLUDED.instagram, prospectos.instagram),
         facebook  = COALESCE(EXCLUDED.facebook, prospectos.facebook),
         provincia = EXCLUDED.provincia,
-        tipo_cliente = COALESCE(prospectos.tipo_cliente, EXCLUDED.tipo_cliente)
+        tipo_cliente = COALESCE(prospectos.tipo_cliente, EXCLUDED.tipo_cliente),
+        perfil_id = COALESCE(prospectos.perfil_id, EXCLUDED.perfil_id)
     `, ...paramsArr);
     insertados += chunk.length;
   }

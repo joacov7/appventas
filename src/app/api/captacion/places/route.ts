@@ -61,6 +61,7 @@ export async function POST(req: NextRequest) {
   const payload = await req.json();
   const { zona, pais, rubros, consulta } = payload;
   const tipoCliente = ["revendedor", "corporativo"].includes(payload.tipo_cliente) ? payload.tipo_cliente : null;
+  const perfilId = String(payload.perfil_id || "mates-regionales").trim().slice(0,60);
   if (!zona?.trim()) return NextResponse.json({ error: "Zona (provincia o ciudad) requerida" }, { status: 400 });
   const paisFinal = (pais?.trim() || "Argentina");
   const regionCode = REGION[paisFinal.toLowerCase()];
@@ -116,11 +117,11 @@ export async function POST(req: NextRequest) {
     const params: any[] = [];
     let j = 1;
     for (const p of chunk) {
-      values.push(`(${j++},${j++},${j++},${j++},${j++},${j++},${j++},${j++},${j++},${j++})`);
-      params.push(p.nombre, consultaFinal ? `Búsqueda específica: ${consultaFinal}` : p.rubro, p.direccion, p.telefono, p.website, zonaLabel, p.lat, p.lon, `gplaces/${p.placeId}`, tipoCliente);
+      values.push(`(${j++},${j++},${j++},${j++},${j++},${j++},${j++},${j++},${j++},${j++},${j++})`);
+      params.push(p.nombre, consultaFinal ? `Búsqueda específica: ${consultaFinal}` : p.rubro, p.direccion, p.telefono, p.website, zonaLabel, p.lat, p.lon, `gplaces/${perfilId}/${p.placeId}`, tipoCliente, perfilId);
     }
     await (prisma as any).$executeRawUnsafe(`
-      INSERT INTO prospectos (nombre, rubro, direccion, telefono, website, provincia, lat, lon, osm_id, tipo_cliente)
+      INSERT INTO prospectos (nombre, rubro, direccion, telefono, website, provincia, lat, lon, osm_id, tipo_cliente, perfil_id)
       VALUES ${values.join(",")}
       ON CONFLICT (osm_id) DO UPDATE SET
         nombre    = EXCLUDED.nombre,
@@ -129,7 +130,8 @@ export async function POST(req: NextRequest) {
         telefono  = COALESCE(EXCLUDED.telefono, prospectos.telefono),
         website   = COALESCE(EXCLUDED.website, prospectos.website),
         provincia = EXCLUDED.provincia,
-        tipo_cliente = COALESCE(prospectos.tipo_cliente, EXCLUDED.tipo_cliente)
+        tipo_cliente = COALESCE(prospectos.tipo_cliente, EXCLUDED.tipo_cliente),
+        perfil_id = COALESCE(prospectos.perfil_id, EXCLUDED.perfil_id)
     `, ...params);
     insertados += chunk.length;
   }

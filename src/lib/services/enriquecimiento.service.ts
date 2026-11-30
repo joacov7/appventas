@@ -35,6 +35,21 @@ async function bajarHtml(url: string): Promise<string | null> {
   }
 }
 
+
+function extraerTextoVisible(html: string): string {
+  return html
+    .replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;|&#34;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 12000);
+}
+
 function normalizarUrl(website: string): string {
   const w = website.trim();
   return w.startsWith("http") ? w : `https://${w}`;
@@ -68,8 +83,8 @@ export interface ResultadoEnriquecer {
 export async function enriquecerLote(limit = 10): Promise<ResultadoEnriquecer> {
   await ensureSchema("captacion");
   const filas: any[] = await (prisma as any).$queryRawUnsafe(
-    `SELECT id, website, instagram, facebook FROM prospectos
-     WHERE website IS NOT NULL AND website <> '' AND email IS NULL AND enriquecido_en IS NULL
+    `SELECT id, website, instagram, facebook, evidencia FROM prospectos
+     WHERE website IS NOT NULL AND website <> '' AND enriquecido_en IS NULL
      ORDER BY puntos DESC NULLS LAST LIMIT ${Math.min(Math.max(limit, 1), 20)}`
   );
 
@@ -85,9 +100,12 @@ export async function enriquecerLote(limit = 10): Promise<ResultadoEnriquecer> {
       let email: string | null = null;
       let ig: string | null = null;
       let fb: string | null = null;
+      const textos: string[] = [];
 
       const home = await bajarHtml(url);
       if (home) {
+        const textoHome = extraerTextoVisible(home);
+        if (textoHome) textos.push(textoHome);
         email = extraerEmail(home, dominio);
         const mIg = home.match(IG_RE);
         if (mIg) ig = `https://instagram.com/${mIg[1].replace(/\/$/, "")}`;
@@ -99,7 +117,11 @@ export async function enriquecerLote(limit = 10): Promise<ResultadoEnriquecer> {
           const contacto = linkContacto(home, url);
           if (contacto) {
             const html2 = await bajarHtml(contacto);
-            if (html2) email = extraerEmail(html2, dominio);
+            if (html2) {
+              email = extraerEmail(html2, dominio);
+              const textoContacto = extraerTextoVisible(html2);
+              if (textoContacto) textos.push(textoContacto.slice(0, 4000));
+            }
           }
         }
       }
@@ -112,9 +134,10 @@ export async function enriquecerLote(limit = 10): Promise<ResultadoEnriquecer> {
            email = COALESCE(email, $1),
            instagram = COALESCE(instagram, $2),
            facebook = COALESCE(facebook, $3),
+           evidencia = jsonb_set(COALESCE(evidencia, '{}'::jsonb), '{textos}', to_jsonb($4::text[]), true),
            enriquecido_en = now()
-         WHERE id = $4`,
-        email, ig, fb, Number(p.id)
+         WHERE id = $5`,
+        email, ig, fb, textos, Number(p.id)
       );
     }));
   }

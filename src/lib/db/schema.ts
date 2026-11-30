@@ -229,6 +229,15 @@ const DDL: Record<Ambito, string[]> = {
 
   // ─── Captación / prospección B2B ─────────────────────────────────────────
   captacion: [
+    `CREATE TABLE IF NOT EXISTS captacion_perfiles (
+      id TEXT PRIMARY KEY,
+      nombre TEXT NOT NULL,
+      descripcion TEXT,
+      configuracion JSONB NOT NULL DEFAULT '{}',
+      activo BOOLEAN NOT NULL DEFAULT TRUE,
+      creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
     `CREATE TABLE IF NOT EXISTS prospectos (
       id        SERIAL PRIMARY KEY,
       nombre    TEXT NOT NULL,
@@ -256,6 +265,9 @@ const DDL: Record<Ambito, string[]> = {
     `ALTER TABLE prospectos ADD COLUMN IF NOT EXISTS puntos INT`,
     `ALTER TABLE prospectos ADD COLUMN IF NOT EXISTS sin_whatsapp BOOLEAN DEFAULT FALSE`,
     `ALTER TABLE prospectos ADD COLUMN IF NOT EXISTS tipo_cliente TEXT`,
+    `ALTER TABLE prospectos ADD COLUMN IF NOT EXISTS perfil_id TEXT`,
+    `ALTER TABLE prospectos ADD COLUMN IF NOT EXISTS evidencia JSONB NOT NULL DEFAULT '{}'`,
+    `CREATE INDEX IF NOT EXISTS idx_prospectos_perfil ON prospectos(perfil_id)`,
     `CREATE INDEX IF NOT EXISTS idx_prospectos_puntos ON prospectos(puntos DESC NULLS LAST)`,
     // Historial de interacciones por prospecto (quién/cuándo/qué se le dijo).
     `CREATE TABLE IF NOT EXISTS prospecto_interacciones (

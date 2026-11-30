@@ -34,7 +34,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
   return (
     <>
       <Navbar />
-      <main className="min-h-screen">{children}</main>
+      <main className={`min-h-screen ${cfg?.modoMayorista ? "pb-24 md:pb-0" : ""}`}>{children}</main>
       <Footer />
       <WhatsAppButton />
     </>

@@ -139,7 +139,7 @@ function CheckoutContent() {
       }
       const order = await orderRes.json();
       fetch("/api/ordenes/notificar", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: order.id }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: order.id, paymentToken: order.paymentToken }),
       }).catch(() => {});
       clearCart();
       router.push(`/checkout/gracias?id=${order.id}`);
@@ -181,10 +181,9 @@ function CheckoutContent() {
             street: data.street, city: data.city,
             province: data.province, postalCode: data.postalCode,
           },
-          shippingCost,
-          shippingOptionName: selectedShipping?.name,
+          shippingOptionId: selectedShipping?.id,
           couponCode: couponCode ?? undefined,
-          couponDiscount,
+          referralCode: validatedRefCode ?? undefined,
           guestEmail: data.email,
           notes: data.notes,
         }),
@@ -196,11 +195,17 @@ function CheckoutContent() {
       const prefRes = await fetch("/api/pagos/preferencia", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: order.id }),
+        body: JSON.stringify({ orderId: order.id, paymentToken: order.paymentToken }),
       });
 
-      if (!prefRes.ok) throw new Error("Error al crear preferencia de pago");
+      if (!prefRes.ok) {
+        const preferenceError = await prefRes.json().catch(() => null);
+        throw new Error(preferenceError?.error ?? "No se pudo iniciar el pago. Tu orden quedó creada; podés reintentar sin volver a cargar el carrito.");
+      }
       const { initPoint, sandboxInitPoint } = await prefRes.json();
+      if (!initPoint && !sandboxInitPoint) {
+        throw new Error("Mercado Pago no devolvió un enlace de pago. Tu orden quedó creada; podés reintentar.");
+      }
 
       // mark abandoned cart as converted
       fetch("/api/carritos-abandonados", {
@@ -209,20 +214,11 @@ function CheckoutContent() {
         body: JSON.stringify({ email: data.email }),
       }).catch(() => {});
 
-      // register referral use
-      if (validatedRefCode) {
-        fetch("/api/referidos", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ codigo: validatedRefCode, emailComprador: data.email, orderId: order.id }),
-        }).catch(() => {});
-      }
-
       // persist email for referral share on success page
       sessionStorage.setItem("checkout_email", data.email);
 
       clearCart();
-      window.location.href = process.env.NODE_ENV === "production" ? initPoint : (sandboxInitPoint ?? initPoint);
+      window.location.assign(process.env.NODE_ENV === "production" ? initPoint : (sandboxInitPoint ?? initPoint));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error inesperado");
     } finally {
@@ -258,7 +254,7 @@ function CheckoutContent() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 pb-10">
       <h1 className="text-2xl font-bold text-gray-900 mb-2">{modoMayorista ? "Solicitar pedido mayorista" : "Finalizar compra"}</h1>
       {modoMayorista && clienteEmail && (
         <p className="text-xs text-gray-400 mb-1">Comprando como <b>{clienteEmail}</b></p>
@@ -267,9 +263,9 @@ function CheckoutContent() {
         <p className="text-sm text-gray-500 mb-6">Completá tus datos y enviá el pedido. Te contactamos para coordinar el pago y el envío. 🧉</p>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-10">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 lg:gap-10">
         <form onSubmit={handleSubmit(onSubmit)} className="lg:col-span-3 space-y-5">
-          <section className="bg-white rounded-2xl border border-gray-100 p-6 space-y-4">
+          <section className="bg-white rounded-2xl border border-gray-100 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-gray-900">Datos de contacto</h2>
             {[
               { name: "fullName" as const, label: "Nombre completo", type: "text" },
@@ -279,7 +275,7 @@ function CheckoutContent() {
               <div key={name}>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
                 <input type={type} {...register(name)}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+                  autoComplete={name === "fullName" ? "name" : name === "email" ? "email" : "tel"} className="w-full min-h-12 border border-gray-200 rounded-xl px-3 py-3 text-base sm:text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-400" />
                 {errors[name] && <p className="text-xs text-red-500 mt-1">{errors[name]?.message}</p>}
               </div>
             ))}
@@ -296,7 +292,7 @@ function CheckoutContent() {
               <div key={name}>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
                 <input {...register(name)}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+                  autoComplete={name === "street" ? "street-address" : name === "city" ? "address-level2" : name === "province" ? "address-level1" : "postal-code"} className="w-full min-h-12 border border-gray-200 rounded-xl px-3 py-3 text-base sm:text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-400" />
                 {errors[name] && <p className="text-xs text-red-500 mt-1">{errors[name]?.message}</p>}
               </div>
             ))}
@@ -309,7 +305,7 @@ function CheckoutContent() {
 
           {/* Opciones de envío (ocultas en modo mayorista) */}
           {!modoMayorista && shippingOptions.length > 0 && (
-            <section className="bg-white rounded-2xl border border-gray-100 p-6 space-y-3">
+            <section className="bg-white rounded-2xl border border-gray-100 p-4 sm:p-6 space-y-3">
               <h2 className="font-semibold text-gray-900">Método de envío</h2>
               {shippingOptions.map((opt) => (
                 <label key={opt.id}
@@ -353,7 +349,7 @@ function CheckoutContent() {
           )}
           {modoMayorista && <Aclaraciones titulo="Antes de confirmar, tené en cuenta" compacto />}
 
-          <Button type="submit" size="lg" className="w-full" loading={loading}
+          <Button type="submit" size="lg" className="w-full min-h-12" loading={loading}
             disabled={modoMayorista && pedidoMinimo > 0 && subtotal < pedidoMinimo}>
             {modoMayorista ? "Enviar pedido" : "Pagar con Mercado Pago"}
           </Button>
@@ -361,7 +357,7 @@ function CheckoutContent() {
 
         {/* Resumen */}
         <aside className="lg:col-span-2">
-          <div className="bg-white rounded-2xl border border-gray-100 p-6 space-y-4 sticky top-20">
+          <div className="bg-white rounded-2xl border border-gray-100 p-4 sm:p-6 space-y-4 lg:sticky lg:top-20">
             <h2 className="font-semibold text-gray-900">Resumen del pedido</h2>
             <div className="space-y-3 divide-y divide-gray-50">
               {items.map((item) => (

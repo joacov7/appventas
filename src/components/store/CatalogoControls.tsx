@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Search, X } from "lucide-react";
 
 // Barra de búsqueda + orden del catálogo. Escribe los parámetros en la URL
@@ -10,9 +10,6 @@ export function CatalogoControls() {
   const router = useRouter();
   const params = useSearchParams();
   const [q, setQ] = useState(params.get("search") ?? "");
-
-  // Si cambia la URL por afuera (ej. clic en una categoría), sincronizamos el input.
-  useEffect(() => { setQ(params.get("search") ?? ""); }, [params]);
 
   function aplicar(nuevo: Record<string, string | null>) {
     const sp = new URLSearchParams(params.toString());
@@ -30,7 +27,10 @@ export function CatalogoControls() {
         className="relative flex-1"
       >
         <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        <label htmlFor="catalog-search" className="sr-only">Buscar productos en el catálogo</label>
         <input
+          id="catalog-search"
+          type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Buscar (ej: termo, bombilla, mate imperial…)"
@@ -49,6 +49,7 @@ export function CatalogoControls() {
       </form>
 
       <select
+        aria-label="Ordenar productos"
         value={params.get("sort") ?? "destacados"}
         onChange={(e) => aplicar({ sort: e.target.value === "destacados" ? null : e.target.value })}
         className="rounded-xl border border-gray-200 text-sm px-3 py-2.5 bg-white focus:outline-none focus:border-emerald-400 sm:w-52"

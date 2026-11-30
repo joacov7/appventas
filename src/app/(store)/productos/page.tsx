@@ -23,7 +23,7 @@ const ORDEN: Record<string, string> = {
 async function getPageIds(opts: { category?: string; search?: string; sort?: string; page: number }) {
   const { prisma } = await import("@/lib/prisma");
   const where: string[] = [`p.active = true`];
-  const args: any[] = [];
+  const args: (string)[] = [];
   if (opts.category) { args.push(opts.category); where.push(`c.slug = $${args.length}`); }
   if (opts.search) {
     args.push(`%${opts.search}%`);
@@ -33,7 +33,7 @@ async function getPageIds(opts: { category?: string; search?: string; sort?: str
   const orderSql = ORDEN[opts.sort ?? "destacados"] ?? ORDEN.destacados;
   const offset = (opts.page - 1) * PAGE_SIZE;
 
-  const rows: any[] = await (prisma as any).$queryRawUnsafe(
+  const rows = await prisma.$queryRawUnsafe<{ id: string }[]>(
     `SELECT p.id
      FROM products p
      LEFT JOIN categories c ON c.id = p."categoryId"
@@ -44,7 +44,7 @@ async function getPageIds(opts: { category?: string; search?: string; sort?: str
      LIMIT ${PAGE_SIZE} OFFSET ${offset}`,
     ...args
   );
-  const totalRows: any[] = await (prisma as any).$queryRawUnsafe(
+  const totalRows = await prisma.$queryRawUnsafe<{ total: number }[]>(
     `SELECT COUNT(DISTINCT p.id)::int AS total
      FROM products p
      LEFT JOIN categories c ON c.id = p."categoryId"
@@ -103,18 +103,19 @@ export default async function ProductosPage({ searchParams }: Props) {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <h1 className="text-3xl font-bold text-gray-900 mb-6">Catálogo</h1>
+    <div className="mx-auto max-w-7xl px-3 py-6 sm:px-6 sm:py-10 lg:px-8">
+      <h1 className="mb-4 text-2xl font-bold tracking-tight text-gray-900 sm:mb-6 sm:text-3xl">Catálogo</h1>
 
       <Suspense fallback={<div className="h-12 mb-6" />}>
         <CatalogoControls />
       </Suspense>
 
       {/* Filtros por categoría */}
-      <div className="flex flex-wrap gap-2 mb-4">
+      <div className="flex flex-nowrap gap-2 mb-4 overflow-x-auto pb-2 -mx-1 px-1" aria-label="Filtrar por categoría">
         <Link
           href={linkCon(sp, { category: undefined, page: undefined })}
-          className={`px-4 py-2 rounded-xl border text-sm font-medium transition-colors ${
+          aria-current={!category ? "page" : undefined}
+          className={`shrink-0 px-4 py-2 rounded-xl border text-sm font-medium transition-colors ${
             !category
               ? "border-emerald-500 bg-emerald-50 text-emerald-700"
               : "border-gray-200 text-gray-600 hover:border-gray-300 bg-white"
@@ -126,7 +127,8 @@ export default async function ProductosPage({ searchParams }: Props) {
           <Link
             key={cat.id}
             href={linkCon(sp, { category: cat.slug, page: undefined })}
-            className={`px-4 py-2 rounded-xl border text-sm font-medium transition-colors ${
+            aria-current={category === cat.slug ? "page" : undefined}
+            className={`shrink-0 px-4 py-2 rounded-xl border text-sm font-medium transition-colors ${
               category === cat.slug
                 ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                 : "border-gray-200 text-gray-600 hover:border-gray-300 bg-white"
@@ -149,12 +151,12 @@ export default async function ProductosPage({ searchParams }: Props) {
         <div className="text-center py-20 text-gray-400">
           <SearchX size={40} className="mx-auto mb-3 text-gray-300" />
           <p className="text-lg text-gray-500">No encontramos productos con esos filtros.</p>
-          <Link href="/productos" className="inline-block mt-3 text-sm text-emerald-600 hover:underline">
-            Ver todo el catálogo
+          <Link href="/productos" className="inline-flex items-center justify-center mt-3 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors">
+            Limpiar filtros y ver catálogo
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
           {products.map((product) => (
             <ProductCard
               key={product.id}

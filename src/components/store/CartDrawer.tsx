@@ -117,11 +117,11 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
         <div className="fixed inset-0 bg-black/40 z-40 backdrop-blur-sm" onClick={onClose} />
       )}
 
-      <aside className={`fixed top-0 right-0 h-full w-full max-w-md bg-white z-50 shadow-2xl flex flex-col transition-transform duration-300 ${
+      <aside className={`fixed top-0 right-0 h-[100dvh] w-full max-w-md bg-white z-50 shadow-2xl flex flex-col transition-transform duration-300 ${
         open ? "translate-x-0" : "translate-x-full"
       }`}>
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b">
+        <div className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b shrink-0">
           <div className="flex items-center gap-2">
             <ShoppingBag size={20} />
             <span className="font-semibold text-lg">Tu carrito</span>
@@ -131,13 +131,13 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
               </span>
             )}
           </div>
-          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg">
+          <button onClick={onClose} aria-label="Cerrar carrito" className="min-w-11 min-h-11 flex items-center justify-center hover:bg-gray-100 rounded-lg">
             <X size={20} />
           </button>
         </div>
 
         {/* Items */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 space-y-4">
           {items.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-3">
               <ShoppingBag size={48} strokeWidth={1} />
@@ -164,18 +164,18 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-2 shrink-0">
-                  <button onClick={() => removeItem(item.cartKey)} className="text-gray-400 hover:text-red-500 transition-colors">
+                  <button onClick={() => removeItem(item.cartKey)} aria-label={`Quitar ${item.productName}`} className="min-w-10 min-h-10 flex items-center justify-center text-gray-400 hover:text-red-500 transition-colors">
                     <Trash2 size={15} />
                   </button>
                   <div className="flex items-center gap-1.5 border rounded-lg">
                     <button onClick={() => updateQuantity(item.cartKey, item.quantity - 1)}
-                      className="px-2 py-1 hover:bg-gray-50 rounded-l-lg">
+                      aria-label={`Quitar una unidad de ${item.productName}`} className="min-w-10 min-h-10 flex items-center justify-center hover:bg-gray-50 rounded-l-lg">
                       <Minus size={12} />
                     </button>
                     <span className="text-sm w-5 text-center">{item.quantity}</span>
                     <button onClick={() => updateQuantity(item.cartKey, item.quantity + 1)}
                       disabled={item.quantity >= item.stock}
-                      className="px-2 py-1 hover:bg-gray-50 rounded-r-lg disabled:opacity-40">
+                      aria-label={`Agregar una unidad de ${item.productName}`} className="min-w-10 min-h-10 flex items-center justify-center hover:bg-gray-50 rounded-r-lg disabled:opacity-40">
                       <Plus size={12} />
                     </button>
                   </div>
@@ -188,7 +188,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
 
         {/* Footer */}
         {items.length > 0 && (
-          <div className="border-t px-5 py-5 space-y-4">
+          <div className="border-t px-4 sm:px-5 pt-3 sm:pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-3 sm:space-y-4 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain">
             {/* Cupón de descuento */}
             {coupon ? (
               <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
@@ -211,7 +211,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
                       onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                       onKeyDown={(e) => e.key === "Enter" && applyCoupon()}
                       placeholder="Código de descuento"
-                      className="flex-1 py-2 text-sm text-gray-900 outline-none bg-transparent"
+                      className="flex-1 min-w-0 py-3 text-base sm:text-sm text-gray-900 outline-none bg-transparent"
                     />
                   </div>
                   <Button variant="secondary" size="sm" onClick={applyCoupon} loading={couponLoading}>
@@ -288,7 +288,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
             )}
 
             <Link href={`/checkout${coupon ? `?cupon=${coupon.code}` : ""}`} onClick={onClose} className="block">
-              <Button size="lg" className="w-full">{modoMayorista ? "Hacer pedido" : "Ir al checkout"}</Button>
+              <Button size="lg" className="w-full min-h-12">{modoMayorista ? "Hacer pedido" : "Ir al checkout"}</Button>
             </Link>
 
             {/* Compartir carrito por WhatsApp */}
@@ -332,7 +332,7 @@ function CartWhatsAppButton({ items, total, onClose }: { items: CartItem[]; tota
       target="_blank"
       rel="noopener noreferrer"
       onClick={onClose}
-      className="flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-white font-medium text-sm py-3 rounded-xl transition-colors w-full"
+      className="flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-white font-medium text-sm min-h-12 py-3 rounded-xl transition-colors w-full"
     >
       <MessageCircle size={17} fill="white" strokeWidth={0} />
       Pedir por WhatsApp

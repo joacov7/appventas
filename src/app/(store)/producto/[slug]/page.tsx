@@ -11,12 +11,11 @@ import { formatPrice, formatCuotas } from "@/lib/utils";
 import { useStoreFlags } from "@/hooks/useStoreFlags";
 import { useCartStore } from "@/store/cartStore";
 import { useViewers } from "@/hooks/useViewers";
-import { WhatsAppButton, buildWaLink } from "@/components/store/WhatsAppButton";
+import { WhatsAppButton } from "@/components/store/WhatsAppButton";
 import type { ProductPublic, ProductVariantPublic } from "@/types/product";
 import { VolumePricing } from "@/components/store/VolumePricing";
 import { SubscribeReposicion } from "@/components/store/SubscribeReposicion";
 import { CuotasModal } from "@/components/store/CuotasModal";
-import { useTiers } from "@/hooks/useTiers";
 
 const LOW_STOCK_THRESHOLD = 5;
 
@@ -24,30 +23,54 @@ export default function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
   const [product, setProduct] = useState<ProductPublic | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<ProductVariantPublic | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedSlug, setLoadedSlug] = useState<string | null>(null);
+  const loading = loadedSlug !== slug;
   const [added, setAdded] = useState(false);
   const [activeImg, setActiveImg] = useState(0);
   const [lightbox, setLightbox] = useState<number | null>(null);
   const addItem = useCartStore((s) => s.addItem);
   const viewers = useViewers(slug);
-  const tiers = useTiers();
   const { modoMayorista } = useStoreFlags();
   const [quantity, setQuantity] = useState(1);
   const [showCuotas, setShowCuotas] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/productos/${slug}`)
-      .then((r) => r.json())
-      .then((data) => {
-        const p = { ...data, variants: data.variants.map((v: ProductVariantPublic) => ({ ...v, price: Number(v.price) })) };
+    const controller = new AbortController();
+
+    async function loadProduct() {
+      try {
+        const response = await fetch(`/api/productos/${slug}`, { signal: controller.signal });
+        if (!response.ok) {
+          setProduct(null);
+          return;
+        }
+
+        const data = await response.json();
+        if (!data || !Array.isArray(data.variants)) {
+          setProduct(null);
+          return;
+        }
+
+        const p = {
+          ...data,
+          variants: data.variants.map((v: ProductVariantPublic) => ({ ...v, price: Number(v.price) })),
+        };
         setProduct(p);
-        setSelectedVariant(p.variants[0] ?? null);
-        setLoading(false);
-      });
+        setSelectedVariant(p.variants.find((v: ProductVariantPublic) => v.stock > 0) ?? p.variants[0] ?? null);
+      } catch {
+        if (!controller.signal.aborted) setProduct(null);
+      } finally {
+        if (!controller.signal.aborted) setLoadedSlug(slug);
+      }
+    }
+
+    loadProduct();
+    return () => controller.abort();
   }, [slug]);
 
   function handleVariantSelect(v: ProductVariantPublic) {
     setSelectedVariant(v);
+    setQuantity(1);
     setActiveImg(0); // reset to first image when switching variant
   }
 
@@ -149,12 +172,12 @@ export default function ProductPage() {
       </div>
     )}
 
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="mx-auto max-w-6xl px-3 py-5 sm:px-6 sm:py-8 lg:px-8">
       <Link href="/productos" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-900 mb-6">
         <ArrowLeft size={16} /> Volver al catálogo
       </Link>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-10">
         {/* Galería */}
         <div className="flex flex-col gap-3">
           {/* Imagen principal */}
@@ -196,7 +219,7 @@ export default function ProductPage() {
             <span className="text-xs uppercase tracking-widest text-gray-400">{product.category.name}</span>
           )}
 
-          <h1 className="text-3xl font-bold text-gray-900">{product.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{product.name}</h1>
 
           {selectedVariant?.sku && (
             <p className="text-xs text-gray-400 -mt-2">Código: <span className="font-mono text-gray-600">{selectedVariant.sku}</span></p>
@@ -276,9 +299,9 @@ export default function ProductPage() {
                   <div className="flex items-center border border-gray-200 rounded-xl overflow-hidden">
                     <button
                       onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                      className="px-3 py-2 text-gray-600 hover:bg-gray-50 text-lg font-medium"
+                      className="min-h-11 min-w-11 px-3 py-2 text-gray-600 hover:bg-gray-50 text-lg font-medium"
                     >−</button>
-                    <span className="px-4 py-2 text-sm font-semibold text-gray-900 min-w-[40px] text-center">{quantity}</span>
+                    <span className="min-w-[44px] px-3 py-2 text-sm font-semibold text-gray-900 text-center">{quantity}</span>
                     <button
                       onClick={() => setQuantity((q) => Math.min(selectedVariant.stock, q + 1))}
                       className="px-3 py-2 text-gray-600 hover:bg-gray-50 text-lg font-medium"
@@ -292,7 +315,9 @@ export default function ProductPage() {
 
           {/* Stock urgencia */}
           <div>
-            {!hasStock ? (
+            {!selectedVariant ? (
+              <Badge variant="warning">Consultar disponibilidad</Badge>
+            ) : !hasStock ? (
               <Badge variant="danger">Sin stock</Badge>
             ) : isLowStock ? (
               <div className="flex items-center gap-2 bg-orange-50 border border-orange-200 rounded-xl px-3 py-2">
@@ -310,7 +335,7 @@ export default function ProductPage() {
           </div>
 
           {/* CTAs */}
-          <div className="flex flex-col sm:flex-row gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row">
             <Button size="lg" onClick={handleAddToCart} disabled={!hasStock} className="flex-1">
               <ShoppingCart size={18} />
               {added ? "¡Agregado al carrito!" : "Agregar al carrito"}

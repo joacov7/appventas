@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [improve/catalog-resilience]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: appventas_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d appventas_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/appventas_ci
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/appventas_ci
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: ESLint (files changed in this PR)
+        run: >-
+          npx eslint
+          'src/app/(store)/checkout/page.tsx'
+          'src/app/(store)/producto/[slug]/page.tsx'
+          'src/app/(store)/productos/page.tsx'
+          'src/app/api/ordenes/route.ts'
+          'src/app/api/pagos/preferencia/route.ts'
+          'src/app/api/pagos/webhook/route.ts'
+          'src/components/store/CatalogoControls.tsx'
+          'src/components/store/ProductCard.tsx'
+
+      - name: Tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build

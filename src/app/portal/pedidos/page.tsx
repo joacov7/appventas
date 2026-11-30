@@ -45,10 +45,10 @@ export default function MisPedidos() {
   return (
     <>
     <PortalHeader />
-    <main className="max-w-3xl mx-auto px-4 py-8 space-y-5">
+    <main className="mx-auto max-w-5xl space-y-5 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 md:pb-10">
       <div className="flex items-center gap-2">
         <Link href="/portal" className="text-gray-400 hover:text-gray-700"><ArrowLeft size={18} /></Link>
-        <h1 className="text-xl font-bold text-gray-900">Mis pedidos</h1>
+        <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Mis pedidos</h1>
         <button onClick={cargar} className="ml-auto text-gray-400 hover:text-gray-600"><RefreshCw size={16} /></button>
       </div>
 
@@ -64,7 +64,7 @@ export default function MisPedidos() {
       ) : (
         <div className="space-y-3">
           {pedidos.map(p => (
-            <div key={p.id} className="bg-white rounded-2xl border border-gray-100 p-4">
+            <div key={p.id} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex items-center gap-2 mb-2">
                 <span className="text-xs font-mono text-gray-400">#{p.id.slice(0, 8)}</span>
                 <span className="text-[11px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{ESTADO[p.status] ?? p.status}</span>
@@ -81,7 +81,7 @@ export default function MisPedidos() {
               <div className="flex items-center justify-between border-t pt-2">
                 <span className="text-sm font-semibold text-gray-900">Total: {money(Number(p.total))}</span>
                 <button onClick={() => repetir(p.id)} disabled={repitiendo !== null}
-                  className="flex items-center gap-1.5 text-sm bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium px-3 py-1.5 rounded-xl">
+                  className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50">
                   <Repeat size={14} /> {repitiendo === p.id ? "Enviando..." : "Repetir pedido"}
                 </button>
               </div>

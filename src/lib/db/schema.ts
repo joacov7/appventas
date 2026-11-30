@@ -312,6 +312,13 @@ const DDL: Record<Ambito, string[]> = {
       descuento_pct   NUMERIC(5,2),
       creado_en       TIMESTAMPTZ DEFAULT now()
     )`,
+    `CREATE TABLE IF NOT EXISTS referido_pedidos (
+      order_id        TEXT PRIMARY KEY,
+      codigo          TEXT NOT NULL,
+      email_comprador TEXT,
+      descuento_pct   NUMERIC(5,2) NOT NULL DEFAULT 0,
+      creado_en       TIMESTAMPTZ DEFAULT now()
+    )`,
   ],
 
   // ─── Ventas / retención (carritos, suscripciones, virolas láser) ─────────
@@ -652,6 +659,15 @@ const DDL: Record<Ambito, string[]> = {
       subtotal DECIMAL(10,2) NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items("orderId")`,
+    `CREATE TABLE IF NOT EXISTS coupon_reservations (
+      order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+      coupon_id TEXT NOT NULL REFERENCES coupons(id),
+      status TEXT NOT NULL DEFAULT 'RESERVED' CHECK (status IN ('RESERVED', 'CONSUMED', 'RELEASED')),
+      expires_at TIMESTAMPTZ NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_coupon_reservations_expiry ON coupon_reservations(status, expires_at)`,
   ],
 
   // ─── Usuarios del panel (multiusuario + roles) ───────────────────────────

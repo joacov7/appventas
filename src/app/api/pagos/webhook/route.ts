@@ -137,6 +137,14 @@ export async function POST(req: NextRequest) {
         throw new Error("PAYMENT_ORDER_MISMATCH");
       }
 
+      // Serializa pagos distintos asociados por error a una misma orden.
+      // Sólo el primero puede aprobarla y descontar stock.
+      const lockedOrder = await tx.$queryRawUnsafe<{ status: OrderStatus }[]>(
+        `SELECT status FROM orders WHERE id = $1 FOR UPDATE`,
+        externalRef
+      );
+      if (!lockedOrder[0]) throw new Error("ORDER_NOT_FOUND");
+
       // Los estados APPROVED y REFUNDED son terminales para notificaciones
       // tardías; un evento pending/rejected no puede hacer retroceder la orden.
       if (storedTransaction.status === "APPROVED" && transactionStatus !== "REFUNDED") {
@@ -147,6 +155,13 @@ export async function POST(req: NextRequest) {
         await tx.order.update({
           where: { id: externalRef },
           data: { status: "REFUNDED" },
+        });
+        return false;
+      }
+
+      if (transactionStatus === "APPROVED" && lockedOrder[0].status !== "PENDING") {
+        console.error("[WEBHOOK] Pago aprobado adicional para una orden ya procesada", {
+          paymentId, externalRef, orderStatus: lockedOrder[0].status,
         });
         return false;
       }

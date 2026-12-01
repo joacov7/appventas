@@ -1,0 +1,126 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, MapPin, Route, Save, ExternalLink, Search, Users, Fuel, RefreshCw } from "lucide-react";
+
+type Prospecto = {
+  id: number; nombre: string; rubro: string | null; direccion: string | null;
+  telefono: string | null; provincia: string | null; lat: number; lon: number;
+  estado: string; puntos: number | null; puntaje: string | null;
+};
+type Ruta = { id: number; nombre: string; estado: string; prospectos_ids: number[]; costo_estimado: number; creado_en: string };
+
+export default function RutasComercialesPage() {
+  const [prospectos, setProspectos] = useState<Prospecto[]>([]);
+  const [rutas, setRutas] = useState<Ruta[]>([]);
+  const [seleccion, setSeleccion] = useState<number[]>([]);
+  const [zona, setZona] = useState("");
+  const [origen, setOrigen] = useState("Gualeguay, Entre Ríos");
+  const [nombre, setNombre] = useState("Gira comercial");
+  const [fechaInicio, setFechaInicio] = useState("");
+  const [fechaFin, setFechaFin] = useState("");
+  const [costo, setCosto] = useState("0");
+  const [notas, setNotas] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [cargando, setCargando] = useState(true);
+  const [guardando, setGuardando] = useState(false);
+  const [mensaje, setMensaje] = useState("");
+
+  async function cargar() {
+    setCargando(true);
+    try {
+      const [p, r] = await Promise.all([
+        fetch("/api/rutas-comerciales").then(x => x.ok ? x.json() : []),
+        fetch("/api/rutas-comerciales?mode=rutas").then(x => x.ok ? x.json() : []),
+      ]);
+      setProspectos(Array.isArray(p) ? p : []);
+      setRutas(Array.isArray(r) ? r : []);
+    } catch { setMensaje("No se pudieron cargar los prospectos. Revisá la conexión."); }
+    finally { setCargando(false); }
+  }
+  useEffect(() => { cargar(); }, []);
+
+  const visibles = useMemo(() => prospectos.filter(p => {
+    const q = busqueda.toLowerCase();
+    return (!zona || (p.provincia || "").toLowerCase().includes(zona.toLowerCase()))
+      && (!q || [p.nombre, p.rubro, p.direccion, p.provincia].some(v => (v || "").toLowerCase().includes(q)));
+  }), [prospectos, zona, busqueda]);
+  const elegidos = useMemo(() => seleccion.map(id => prospectos.find(p => p.id === id)).filter(Boolean) as Prospecto[], [seleccion, prospectos]);
+
+  function toggle(id: number) {
+    setSeleccion(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  }
+  function mapaUrl(ids: number[]) {
+    const paradas = ids.map(id => prospectos.find(p => p.id === id)).filter(Boolean) as Prospecto[];
+    if (!paradas.length) return "";
+    const destino = (p: Prospecto) => `${p.lat},${p.lon}`;
+    const base = "https://www.google.com/maps/dir/?api=1";
+    const origin = encodeURIComponent(origen || destino(paradas[0]));
+    const destination = encodeURIComponent(destino(paradas[paradas.length - 1]));
+    const waypoints = paradas.slice(0, -1).map(destino).join("|");
+    return `${base}&origin=${origin}&destination=${destination}&travelmode=driving${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}`;
+  }
+  async function guardar() {
+    if (!nombre.trim() || !seleccion.length) { setMensaje("Ingresá un nombre y seleccioná al menos un prospecto."); return; }
+    setGuardando(true); setMensaje("");
+    try {
+      const res = await fetch("/api/rutas-comerciales", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        nombre, origen, fecha_inicio: fechaInicio || null, fecha_fin: fechaFin || null,
+        prospectos_ids: seleccion, orden_ids: seleccion, costo_estimado: Number(costo) || 0, notas,
+      })});
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo guardar el viaje.");
+      setMensaje("Viaje guardado. Ya podés abrir el recorrido en Google Maps.");
+      await cargar();
+    } catch (e: any) { setMensaje(e.message || "Error al guardar el viaje."); }
+    finally { setGuardando(false); }
+  }
+
+  return <div className="mx-auto max-w-6xl space-y-6 pb-10">
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div><p className="text-xs font-bold uppercase tracking-widest text-indigo-600">CRM · planificación</p><h1 className="mt-1 text-2xl font-bold text-slate-950 sm:text-3xl">Rutas comerciales</h1><p className="mt-1 text-sm text-slate-500">Convertí los prospectos de Captación en visitas organizadas.</p></div>
+      <button onClick={cargar} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700"><RefreshCw size={16}/> Actualizar</button>
+    </header>
+
+    <section className="grid gap-3 sm:grid-cols-3">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4"><Users className="text-indigo-600" size={20}/><p className="mt-3 text-2xl font-bold">{prospectos.length}</p><p className="text-xs text-slate-500">Prospectos con coordenadas</p></div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-4"><MapPin className="text-emerald-600" size={20}/><p className="mt-3 text-2xl font-bold">{seleccion.length}</p><p className="text-xs text-slate-500">Paradas seleccionadas</p></div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-4"><Route className="text-amber-600" size={20}/><p className="mt-3 text-2xl font-bold">{rutas.length}</p><p className="text-xs text-slate-500">Viajes guardados</p></div>
+    </section>
+
+    <section className="grid gap-5 lg:grid-cols-[1.15fr_.85fr]">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2"><div><h2 className="font-bold text-slate-900">1. Elegí a quién visitar</h2><p className="text-xs text-slate-500">Solo aparecen prospectos que tienen ubicación geográfica.</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{visibles.length} resultados</span></div>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          <input value={zona} onChange={e=>setZona(e.target.value)} placeholder="Filtrar por zona / provincia" className="min-w-0 rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/>
+          <div className="relative"><Search size={16} className="absolute left-3 top-3 text-slate-400"/><input value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="Buscar nombre o rubro" className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm"/></div>
+        </div>
+        <div className="mt-3 flex gap-2"><button onClick={()=>setSeleccion(prev=>[...new Set([...prev,...visibles.map(p=>p.id)])])} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold">Seleccionar visibles</button><button onClick={()=>setSeleccion([])} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold">Limpiar</button></div>
+        <div className="mt-3 max-h-[520px] space-y-2 overflow-y-auto">
+          {cargando ? <p className="py-8 text-center text-sm text-slate-500">Cargando prospectos...</p> : visibles.length ? visibles.map(p=><label key={p.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${seleccion.includes(p.id) ? "border-indigo-300 bg-indigo-50" : "border-slate-100 hover:border-slate-300"}`}>
+            <input type="checkbox" checked={seleccion.includes(p.id)} onChange={()=>toggle(p.id)} className="mt-1 h-4 w-4 accent-indigo-600"/>
+            <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">{p.nombre}{p.puntaje && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px]">{p.puntaje}</span>}</span><span className="mt-0.5 block text-xs text-slate-500">{[p.rubro,p.direccion,p.provincia].filter(Boolean).join(" · ")}</span>{p.telefono && <span className="mt-1 block text-xs text-slate-600">{p.telefono}</span>}</span>
+          </label>) : <p className="py-8 text-center text-sm text-slate-500">No hay prospectos geolocalizados para este filtro. Completá coordenadas desde Captación o probá otra zona.</p>}
+        </div>
+      </div>
+
+      <div className="space-y-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+          <h2 className="font-bold text-slate-900">2. Prepará el viaje</h2>
+          <div className="mt-4 space-y-3">
+            <label className="block text-xs font-semibold text-slate-600">Nombre del viaje<input value={nombre} onChange={e=>setNombre(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+            <label className="block text-xs font-semibold text-slate-600">Punto de partida<input value={origen} onChange={e=>setOrigen(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+            <div className="grid grid-cols-2 gap-2"><label className="text-xs font-semibold text-slate-600">Desde<input type="date" value={fechaInicio} onChange={e=>setFechaInicio(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-2 py-2.5 text-sm"/></label><label className="text-xs font-semibold text-slate-600">Hasta<input type="date" value={fechaFin} onChange={e=>setFechaFin(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-2 py-2.5 text-sm"/></label></div>
+            <label className="block text-xs font-semibold text-slate-600"><span className="inline-flex items-center gap-1"><Fuel size={14}/> Costo estimado del viaje (ARS)</span><input type="number" min="0" value={costo} onChange={e=>setCosto(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+            <label className="block text-xs font-semibold text-slate-600">Notas<textarea value={notas} onChange={e=>setNotas(e.target.value)} rows={2} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+          </div>
+          <div className="mt-4 rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Paradas seleccionadas</p><p className="mt-1 text-2xl font-bold text-slate-900">{seleccion.length}</p><p className="text-xs text-slate-500">El orden actual sigue la selección. Podés reordenarlo desde Google Maps.</p></div>
+          <button disabled={guardando || !seleccion.length} onClick={guardar} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"><Save size={16}/>{guardando ? "Guardando..." : "Guardar viaje"}</button>
+          {seleccion.length>0 && <a href={mapaUrl(seleccion)} target="_blank" rel="noreferrer" className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700"><ExternalLink size={16}/> Abrir recorrido en Google Maps</a>}
+          {mensaje && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{mensaje}</p>}
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><h2 className="font-bold text-slate-900">Viajes guardados</h2><div className="mt-3 space-y-2">{rutas.length ? rutas.map(r=><div key={r.id} className="rounded-xl border border-slate-100 p-3"><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{r.nombre}</p><span className="text-[10px] uppercase text-slate-500">{r.estado}</span></div><p className="mt-1 text-xs text-slate-500">{Array.isArray(r.prospectos_ids) ? r.prospectos_ids.length : 0} paradas · {new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:0}).format(Number(r.costo_estimado)||0)}</p></div>) : <p className="text-xs text-slate-500">Todavía no guardaste viajes.</p>}</div></div>
+      </div>
+    </section>
+  </div>;
+}

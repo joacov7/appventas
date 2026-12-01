@@ -189,15 +189,20 @@ export default function RutasComercialesPage() {
           const visitas = Array.isArray(r.visitas) ? r.visitas : [];
           const ventas = visitas.reduce((sum,v)=>sum+(Number(v.venta_total)||0),0);
           const completadas = visitas.filter(v=>v.resultado!=="pendiente").length;
-          const utilidad = visitas.reduce((sum,v)=>{ const x=ventasDisponibles.find(s=>s.origen===v.venta_origen && s.referencia===v.venta_referencia); return sum+(x?.utilidad_bruta ?? 0); },0);
+          const ventasVinculadas = visitas.map(v => ({ visita: v, venta: ventasDisponibles.find(x => x.origen === v.venta_origen && x.referencia === v.venta_referencia) })).filter(x => x.visita.venta_origen && x.visita.venta_referencia);
+          const utilidadConocida = ventasVinculadas.reduce((sum, x) => sum + (x.venta?.utilidad_bruta ?? 0), 0);
+          const hayVentasSinCosto = visitas.some(v => Number(v.venta_total) > 0 && (!v.venta_origen || !v.venta_referencia)) || ventasVinculadas.some(x => x.venta?.utilidad_bruta == null);
+          const costoViaje = Number(r.costo_real) || 0;
+          const resultadoParcial = utilidadConocida - costoViaje;
           return <div key={r.id} className="rounded-xl border border-slate-100 p-3">
             <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{r.nombre}</p><span className="text-[10px] uppercase text-slate-500">{r.estado}</span></div>
             <p className="mt-1 text-xs text-slate-500">{Array.isArray(r.prospectos_ids) ? r.prospectos_ids.length : 0} paradas · Costo estimado {new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:0}).format(Number(r.costo_estimado)||0)}</p>
-            <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg bg-slate-50 p-2 text-center">
+            <div className="mt-2 grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-lg bg-slate-50 p-2 text-center">
               <div><p className="text-sm font-bold">{completadas}/{r.prospectos_ids?.length||0}</p><p className="text-[10px] text-slate-500">Visitados</p></div>
               <div><p className="text-sm font-bold">{new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(ventas)}</p><p className="text-[10px] text-slate-500">Ventas ARS</p></div>
               <div><p className="text-sm font-bold">{visitas.filter(v=>v.resultado==="interesado"||v.resultado==="volver").length}</p><p className="text-[10px] text-slate-500">Seguimientos</p></div>
-              <div><p className="text-sm font-bold">{new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(utilidad)}</p><p className="text-[10px] text-slate-500">Utilidad bruta con costo cargado</p></div>
+              <div><p className="text-sm font-bold">{new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(utilidadConocida)}</p><p className="text-[10px] text-slate-500">Utilidad bruta conocida</p></div>
+              <div><p className="text-sm font-bold">{ventasVinculadas.length || hayVentasSinCosto ? new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(resultadoParcial) : "—"}</p><p className="text-[10px] text-slate-500">Resultado parcial tras gastos{hayVentasSinCosto ? " · incompleto" : ""}</p></div>
             </div>
             <div className="mt-3 rounded-lg border border-slate-100 p-2">
               <p className="text-xs font-semibold">Desglose de gastos reales (ARS)</p>

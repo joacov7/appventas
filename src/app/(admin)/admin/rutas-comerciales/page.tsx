@@ -61,11 +61,47 @@ export default function RutasComercialesPage() {
     const waypoints = paradas.slice(0, -1).map(destino).join("|");
     return `${base}&origin=${origin}&destination=${destination}&travelmode=driving${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}`;
   }
+  function distancia(a: Prospecto, b: Prospecto) {
+    const rad = (n: number) => n * Math.PI / 180;
+    const dLat = rad(b.lat-a.lat), dLon = rad(b.lon-a.lon);
+    const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1-h));
+  }
+  function optimizarOrden(ids: number[]) {
+    const puntos = ids.map(id => prospectos.find(p => p.id === id)).filter(Boolean) as Prospecto[];
+    if (puntos.length < 3) return ids;
+    const pendientes = puntos.slice(1);
+    const ruta = [puntos[0]];
+    while (pendientes.length) {
+      const actual = ruta[ruta.length-1];
+      let mejor = 0;
+      for (let i=1;i<pendientes.length;i++) if (distancia(actual,pendientes[i]) < distancia(actual,pendientes[mejor])) mejor=i;
+      ruta.push(pendientes.splice(mejor,1)[0]);
+    }
+    let cambio = true, vueltas = 0;
+    while (cambio && vueltas++ < 20) {
+      cambio = false;
+      for (let i=1;i<ruta.length-2;i++) for (let j=i+1;j<ruta.length-1;j++) {
+        const antes = distancia(ruta[i-1],ruta[i]) + distancia(ruta[j],ruta[j+1]);
+        const despues = distancia(ruta[i-1],ruta[j]) + distancia(ruta[i],ruta[j+1]);
+        if (despues + 0.01 < antes) { const tramo=ruta.slice(i,j+1).reverse(); ruta.splice(i,tramo.length,...tramo); cambio=true; }
+      }
+    }
+    return ruta.map(p=>p.id);
+  }
+  async function aplicarOrden(rutaId: number, ids: number[]) {
+    const orden = optimizarOrden(ids);
+    const res = await fetch("/api/rutas-comerciales", { method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id:rutaId,orden_ids:orden}) });
+    const data = await res.json();
+    if (!res.ok) { setMensaje(data.error || "No se pudo guardar el orden."); return; }
+    setMensaje("Orden guardado. Es una aproximación geográfica; Google Maps calcula el recorrido vial.");
+    await cargar();
+  }
   async function guardarGastos(rutaId: number) {
     const costoReal = Number((document.getElementById(`costo-real-${rutaId}`) as HTMLInputElement)?.value || 0);
     const kmReales = Number((document.getElementById(`km-real-${rutaId}`) as HTMLInputElement)?.value || 0);
     try {
-      const res = await fetch("/api/rutas-comerciales", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: rutaId, gasto_combustible:gasto("combustible"), gasto_alojamiento:gasto("alojamiento"), gasto_comidas:gasto("comidas"), gasto_peajes:gasto("peajes"), gasto_otros:gasto("otros"), km_reales: kmReales }) });
+      const res = await fetch("/api/rutas-comerciales", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: rutaId, costo_real: costoReal, km_reales: kmReales }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudieron guardar los gastos reales.");
       setMensaje("Gastos reales actualizados.");

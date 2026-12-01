@@ -169,6 +169,13 @@ export async function PUT(req: NextRequest) {
     if (!validaVenta.length) return NextResponse.json({ error: "La venta seleccionada no existe o no está confirmada." }, { status: 400 });
     ventaValidada = Number(validaVenta[0].total);
   }
+  if (ventaReferencia) {
+    const usada = await (prisma as any).$queryRawUnsafe(
+      "SELECT 1 FROM rutas_comerciales_visitas WHERE venta_origen=$1 AND venta_referencia=$2 AND NOT (ruta_id=$3 AND prospecto_id=$4) LIMIT 1",
+      ventaOrigen, ventaReferencia, rutaId, prospectoId
+    );
+    if (usada.length) return NextResponse.json({ error: "Esta venta ya está vinculada a otra visita." }, { status: 409 });
+  }
   const existe = await (prisma as any).$queryRawUnsafe(
     "SELECT 1 FROM rutas_comerciales r, jsonb_array_elements_text(r.prospectos_ids) x WHERE r.id=$1 AND x.value=$2 LIMIT 1",
     rutaId, String(prospectoId)

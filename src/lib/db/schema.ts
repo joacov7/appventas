@@ -22,6 +22,7 @@ type Ambito =
   | "pricing"
   | "inteligencia"
   | "captacion"
+  | "rutas_comerciales"
   | "marketing"
   | "ventas"
   | "whatsapp"
@@ -295,6 +296,26 @@ const DDL: Record<Ambito, string[]> = {
       estado TEXT NOT NULL DEFAULT 'pendiente',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+  ],
+
+  // ─── Rutas comerciales vinculadas a Captación ───────────────────────────
+  rutas_comerciales: [
+    `CREATE TABLE IF NOT EXISTS rutas_comerciales (
+      id BIGSERIAL PRIMARY KEY,
+      nombre TEXT NOT NULL,
+      fecha_inicio DATE,
+      fecha_fin DATE,
+      origen TEXT,
+      estado TEXT NOT NULL DEFAULT 'borrador',
+      prospectos_ids JSONB NOT NULL DEFAULT '[]',
+      orden_ids JSONB NOT NULL DEFAULT '[]',
+      km_estimados NUMERIC(10,2),
+      costo_estimado NUMERIC(12,2) NOT NULL DEFAULT 0,
+      notas TEXT,
+      creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_rutas_comerciales_fecha ON rutas_comerciales(fecha_inicio DESC)`,
   ],
 
   // ─── Marketing (newsletter, referidos) ───────────────────────────────────

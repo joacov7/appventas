@@ -8,7 +8,8 @@ type Prospecto = {
   telefono: string | null; provincia: string | null; lat: number; lon: number;
   estado: string; puntos: number | null; puntaje: string | null;
 };
-type Ruta = { id: number; nombre: string; estado: string; prospectos_ids: number[]; costo_estimado: number; creado_en: string };
+type Visita = { prospecto_id: number; resultado: string; venta_total: number; notas: string | null };
+type Ruta = { id: number; nombre: string; estado: string; prospectos_ids: number[]; costo_estimado: number; creado_en: string; visitas?: Visita[] };
 
 export default function RutasComercialesPage() {
   const [prospectos, setProspectos] = useState<Prospecto[]>([]);
@@ -60,6 +61,19 @@ export default function RutasComercialesPage() {
     const waypoints = paradas.slice(0, -1).map(destino).join("|");
     return `${base}&origin=${origin}&destination=${destination}&travelmode=driving${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}`;
   }
+  async function registrarVisita(rutaId: number, prospectoId: number, resultado: string, ventaTotal: number, notas: string) {
+    try {
+      const res = await fetch("/api/rutas-comerciales", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ruta_id: rutaId, prospecto_id: prospectoId, resultado, venta_total: ventaTotal, notas }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo guardar la visita.");
+      setMensaje("Resultado de visita guardado.");
+      await cargar();
+    } catch (e: any) { setMensaje(e.message || "Error al guardar la visita."); }
+  }
+
   async function guardar() {
     if (!nombre.trim() || !seleccion.length) { setMensaje("Ingresá un nombre y seleccioná al menos un prospecto."); return; }
     setGuardando(true); setMensaje("");
@@ -119,7 +133,44 @@ export default function RutasComercialesPage() {
           {seleccion.length>0 && <a href={mapaUrl(seleccion)} target="_blank" rel="noreferrer" className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700"><ExternalLink size={16}/> Abrir recorrido en Google Maps</a>}
           {mensaje && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{mensaje}</p>}
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><h2 className="font-bold text-slate-900">Viajes guardados</h2><div className="mt-3 space-y-2">{rutas.length ? rutas.map(r=><div key={r.id} className="rounded-xl border border-slate-100 p-3"><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{r.nombre}</p><span className="text-[10px] uppercase text-slate-500">{r.estado}</span></div><p className="mt-1 text-xs text-slate-500">{Array.isArray(r.prospectos_ids) ? r.prospectos_ids.length : 0} paradas · {new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:0}).format(Number(r.costo_estimado)||0)}</p></div>) : <p className="text-xs text-slate-500">Todavía no guardaste viajes.</p>}</div></div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><h2 className="font-bold text-slate-900">Viajes guardados</h2><div className="mt-3 space-y-3">{rutas.length ? rutas.map(r=>{
+          const visitas = Array.isArray(r.visitas) ? r.visitas : [];
+          const ventas = visitas.reduce((sum,v)=>sum+(Number(v.venta_total)||0),0);
+          const completadas = visitas.filter(v=>v.resultado!=="pendiente").length;
+          return <div key={r.id} className="rounded-xl border border-slate-100 p-3">
+            <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{r.nombre}</p><span className="text-[10px] uppercase text-slate-500">{r.estado}</span></div>
+            <p className="mt-1 text-xs text-slate-500">{Array.isArray(r.prospectos_ids) ? r.prospectos_ids.length : 0} paradas · Costo estimado {new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:0}).format(Number(r.costo_estimado)||0)}</p>
+            <div className="mt-2 grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2 text-center">
+              <div><p className="text-sm font-bold">{completadas}/{r.prospectos_ids?.length||0}</p><p className="text-[10px] text-slate-500">Visitados</p></div>
+              <div><p className="text-sm font-bold">{new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(ventas)}</p><p className="text-[10px] text-slate-500">Ventas ARS</p></div>
+              <div><p className="text-sm font-bold">{visitas.filter(v=>v.resultado==="interesado"||v.resultado==="volver").length}</p><p className="text-[10px] text-slate-500">Seguimientos</p></div>
+            </div>
+            <div className="mt-3 space-y-2">
+              {(r.orden_ids || r.prospectos_ids || []).map((id:number)=>{
+                const p=prospectos.find(x=>x.id===id);
+                const v=visitas.find(x=>x.prospecto_id===id);
+                return <div key={id} className="rounded-lg border border-slate-100 p-2">
+                  <p className="text-xs font-semibold">{p?.nombre || `Prospecto #${id}`}</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <select defaultValue={v?.resultado || "pendiente"} id={`resultado-${r.id}-${id}`} className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs">
+                      <option value="pendiente">Pendiente</option><option value="visitado">Visitado</option><option value="interesado">Interesado</option><option value="venta">Venta</option><option value="volver">Volver</option><option value="no_interesa">No interesa</option>
+                    </select>
+                    <input type="number" min="0" defaultValue={v?.venta_total || 0} id={`venta-${r.id}-${id}`} placeholder="Venta ARS" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <input defaultValue={v?.notas || ""} id={`nota-${r.id}-${id}`} placeholder="Nota / próximo paso" className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
+                    <button onClick={()=>{
+                      const resultado=(document.getElementById(`resultado-${r.id}-${id}`) as HTMLSelectElement)?.value || "pendiente";
+                      const venta=Number((document.getElementById(`venta-${r.id}-${id}`) as HTMLInputElement)?.value || 0);
+                      const nota=(document.getElementById(`nota-${r.id}-${id}`) as HTMLInputElement)?.value || "";
+                      registrarVisita(r.id,id,resultado,venta,nota);
+                    }} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Guardar</button>
+                  </div>
+                </div>;
+              })}
+            </div>
+          </div>;
+        }) : <p className="text-xs text-slate-500">Todavía no guardaste viajes.</p>}</div></div>
       </div>
     </section>
   </div>;

@@ -315,6 +315,21 @@ const DDL: Record<Ambito, string[]> = {
       creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS km_reales NUMERIC(10,2)`,
+    `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS costo_real NUMERIC(12,2) NOT NULL DEFAULT 0`,
+    `CREATE TABLE IF NOT EXISTS rutas_comerciales_visitas (
+      id BIGSERIAL PRIMARY KEY,
+      ruta_id BIGINT NOT NULL REFERENCES rutas_comerciales(id) ON DELETE CASCADE,
+      prospecto_id INT NOT NULL REFERENCES prospectos(id) ON DELETE CASCADE,
+      orden INT NOT NULL DEFAULT 0,
+      resultado TEXT NOT NULL DEFAULT 'pendiente',
+      venta_total NUMERIC(12,2) NOT NULL DEFAULT 0,
+      notas TEXT,
+      visitado_en TIMESTAMPTZ,
+      actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (ruta_id, prospecto_id)
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_rutas_comerciales_visitas_ruta ON rutas_comerciales_visitas(ruta_id, orden)`,
     `CREATE INDEX IF NOT EXISTS idx_rutas_comerciales_fecha ON rutas_comerciales(fecha_inicio DESC)`,
   ],
 

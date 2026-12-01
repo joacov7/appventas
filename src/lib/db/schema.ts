@@ -336,7 +336,8 @@ const DDL: Record<Ambito, string[]> = {
       actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE (ruta_id, prospecto_id)
     )`,
-    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_origen TEXT`,\n    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_referencia TEXT`,\n    `CREATE INDEX IF NOT EXISTS idx_rutas_comerciales_visitas_ruta ON rutas_comerciales_visitas(ruta_id, orden)`,
+    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_origen TEXT`,\n    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_referencia TEXT`,\n        `CREATE UNIQUE INDEX IF NOT EXISTS idx_rutas_visita_venta_unica ON rutas_comerciales_visitas(venta_origen, venta_referencia) WHERE venta_origen IS NOT NULL AND venta_referencia IS NOT NULL`,
+    `CREATE INDEX IF NOT EXISTS idx_rutas_comerciales_visitas_ruta ON rutas_comerciales_visitas(ruta_id, orden)`,
     `CREATE INDEX IF NOT EXISTS idx_rutas_comerciales_fecha ON rutas_comerciales(fecha_inicio DESC)`,
   ],
 

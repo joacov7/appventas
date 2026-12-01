@@ -120,7 +120,7 @@ export async function PATCH(req: NextRequest) {
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Ruta inválida." }, { status: 400 });
 
   if (Array.isArray(body.orden_ids)) {
-    const ids = [...new Set(body.orden_ids.map(Number).filter((n: number) => Number.isInteger(n) && n > 0))];
+    const ids: number[] = Array.from(new Set((body.orden_ids as unknown[]).map((value) => Number(value)).filter((value) => Number.isInteger(value) && value > 0)));
     const rows = await (prisma as any).$queryRawUnsafe("SELECT prospectos_ids FROM rutas_comerciales WHERE id=$1", id);
     if (!rows.length) return NextResponse.json({ error: "Ruta inexistente." }, { status: 404 });
     const permitidos: number[] = ((rows[0].prospectos_ids || []) as unknown[]).map((value) => Number(value));

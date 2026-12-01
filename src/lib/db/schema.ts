@@ -322,6 +322,8 @@ const DDL: Record<Ambito, string[]> = {
     `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS gasto_comidas NUMERIC(12,2) NOT NULL DEFAULT 0`,
     `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS gasto_peajes NUMERIC(12,2) NOT NULL DEFAULT 0`,
     `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS gasto_otros NUMERIC(12,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_origen TEXT`,
+    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_referencia TEXT`,
     `CREATE TABLE IF NOT EXISTS rutas_comerciales_visitas (
       id BIGSERIAL PRIMARY KEY,
       ruta_id BIGINT NOT NULL REFERENCES rutas_comerciales(id) ON DELETE CASCADE,

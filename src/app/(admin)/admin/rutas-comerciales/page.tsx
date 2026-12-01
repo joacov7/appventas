@@ -8,12 +8,14 @@ type Prospecto = {
   telefono: string | null; provincia: string | null; lat: number; lon: number;
   estado: string; puntos: number | null; puntaje: string | null;
 };
-type Visita = { prospecto_id: number; resultado: string; venta_total: number; notas: string | null };
+type Visita = { prospecto_id: number; resultado: string; venta_total: number; venta_origen?: string | null; venta_referencia?: string | null; notas: string | null };
+type VentaRuta = { origen: string; referencia: string; cliente: string; total: number; fecha: string; costo_mercaderia: number | null; utilidad_bruta: number | null };
 type Ruta = { id: number; nombre: string; estado: string; prospectos_ids: number[]; orden_ids?: number[]; costo_estimado: number; costo_real?: number; gasto_combustible?: number; gasto_alojamiento?: number; gasto_comidas?: number; gasto_peajes?: number; gasto_otros?: number; km_reales?: number; creado_en: string; visitas?: Visita[] };
 
 export default function RutasComercialesPage() {
   const [prospectos, setProspectos] = useState<Prospecto[]>([]);
   const [rutas, setRutas] = useState<Ruta[]>([]);
+  const [ventasDisponibles, setVentasDisponibles] = useState<VentaRuta[]>([]);
   const [seleccion, setSeleccion] = useState<number[]>([]);
   const [zona, setZona] = useState("");
   const [origen, setOrigen] = useState("Gualeguay, Entre Ríos");
@@ -30,12 +32,14 @@ export default function RutasComercialesPage() {
   async function cargar() {
     setCargando(true);
     try {
-      const [p, r] = await Promise.all([
+      const [p, r, v] = await Promise.all([
         fetch("/api/rutas-comerciales").then(x => x.ok ? x.json() : []),
         fetch("/api/rutas-comerciales?mode=rutas").then(x => x.ok ? x.json() : []),
+        fetch("/api/rutas-comerciales?mode=ventas").then(x => x.ok ? x.json() : []),
       ]);
       setProspectos(Array.isArray(p) ? p : []);
       setRutas(Array.isArray(r) ? r : []);
+      setVentasDisponibles(Array.isArray(v) ? v : []);
     } catch { setMensaje("No se pudieron cargar los prospectos. Revisá la conexión."); }
     finally { setCargando(false); }
   }
@@ -109,11 +113,11 @@ export default function RutasComercialesPage() {
     } catch (e: any) { setMensaje(e.message || "Error al guardar gastos."); }
   }
 
-  async function registrarVisita(rutaId: number, prospectoId: number, resultado: string, ventaTotal: number, notas: string) {
+  async function registrarVisita(rutaId: number, prospectoId: number, resultado: string, ventaTotal: number, notas: string, ventaOrigen: string | null, ventaReferencia: string | null) {
     try {
       const res = await fetch("/api/rutas-comerciales", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ruta_id: rutaId, prospecto_id: prospectoId, resultado, venta_total: ventaTotal, notas }),
+        body: JSON.stringify({ ruta_id: rutaId, prospecto_id: prospectoId, resultado, venta_total: ventaTotal, notas, venta_origen: ventaOrigen, venta_referencia: ventaReferencia }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudo guardar la visita.");
@@ -185,6 +189,7 @@ export default function RutasComercialesPage() {
           const visitas = Array.isArray(r.visitas) ? r.visitas : [];
           const ventas = visitas.reduce((sum,v)=>sum+(Number(v.venta_total)||0),0);
           const completadas = visitas.filter(v=>v.resultado!=="pendiente").length;
+          const utilidad = visitas.reduce((sum,v)=>{ const x=ventasDisponibles.find(s=>s.origen===v.venta_origen && s.referencia===v.venta_referencia); return sum+(x?.utilidad_bruta ?? 0); },0);
           return <div key={r.id} className="rounded-xl border border-slate-100 p-3">
             <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{r.nombre}</p><span className="text-[10px] uppercase text-slate-500">{r.estado}</span></div>
             <p className="mt-1 text-xs text-slate-500">{Array.isArray(r.prospectos_ids) ? r.prospectos_ids.length : 0} paradas · Costo estimado {new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:0}).format(Number(r.costo_estimado)||0)}</p>
@@ -192,6 +197,7 @@ export default function RutasComercialesPage() {
               <div><p className="text-sm font-bold">{completadas}/{r.prospectos_ids?.length||0}</p><p className="text-[10px] text-slate-500">Visitados</p></div>
               <div><p className="text-sm font-bold">{new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(ventas)}</p><p className="text-[10px] text-slate-500">Ventas ARS</p></div>
               <div><p className="text-sm font-bold">{visitas.filter(v=>v.resultado==="interesado"||v.resultado==="volver").length}</p><p className="text-[10px] text-slate-500">Seguimientos</p></div>
+              <div><p className="text-sm font-bold">{new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(utilidad)}</p><p className="text-[10px] text-slate-500">Utilidad bruta conocida</p></div>
             </div>
             <div className="mt-3 rounded-lg border border-slate-100 p-2">
               <p className="text-xs font-semibold">Gastos reales del viaje</p>
@@ -213,13 +219,20 @@ export default function RutasComercialesPage() {
                     </select>
                     <input type="number" min="0" defaultValue={v?.venta_total || 0} id={`venta-${r.id}-${id}`} placeholder="Venta ARS" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
                   </div>
+                  <select defaultValue={v?.venta_origen && v?.venta_referencia ? `${v.venta_origen}:${v.venta_referencia}` : ""} id={`venta-ref-${r.id}-${id}`} className="mt-2 w-full rounded-lg border border-slate-200 px-2 py-2 text-xs">
+                    <option value="">Sin vincular venta (usar importe manual)</option>
+                    {ventasDisponibles.map(s=><option key={`${s.origen}:${s.referencia}`} value={`${s.origen}:${s.referencia}`}>{s.fecha} · {s.cliente} · ${Math.round(s.total).toLocaleString("es-AR")} · {s.origen==="pedido"?"Pedido web":"Venta registrada"}</option>)}
+                  </select>
                   <div className="mt-2 flex gap-2">
                     <input defaultValue={v?.notas || ""} id={`nota-${r.id}-${id}`} placeholder="Nota / próximo paso" className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
                     <button onClick={()=>{
                       const resultado=(document.getElementById(`resultado-${r.id}-${id}`) as HTMLSelectElement)?.value || "pendiente";
                       const venta=Number((document.getElementById(`venta-${r.id}-${id}`) as HTMLInputElement)?.value || 0);
                       const nota=(document.getElementById(`nota-${r.id}-${id}`) as HTMLInputElement)?.value || "";
-                      registrarVisita(r.id,id,resultado,venta,nota);
+                      const ref=(document.getElementById(`venta-ref-${r.id}-${id}`) as HTMLSelectElement)?.value || "";
+                      const [origenVenta,referenciaVenta]=ref ? ref.split(":") : [null,null];
+                      const ventaSeleccionada=ventasDisponibles.find(s=>s.origen===origenVenta && s.referencia===referenciaVenta);
+                      registrarVisita(r.id,id,resultado,ventaSeleccionada?.total ?? venta,nota,origenVenta,referenciaVenta);
                     }} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Guardar</button>
                   </div>
                 </div>;

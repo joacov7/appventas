@@ -322,8 +322,6 @@ const DDL: Record<Ambito, string[]> = {
     `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS gasto_comidas NUMERIC(12,2) NOT NULL DEFAULT 0`,
     `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS gasto_peajes NUMERIC(12,2) NOT NULL DEFAULT 0`,
     `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS gasto_otros NUMERIC(12,2) NOT NULL DEFAULT 0`,
-    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_origen TEXT`,
-    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_referencia TEXT`,
     `CREATE TABLE IF NOT EXISTS rutas_comerciales_visitas (
       id BIGSERIAL PRIMARY KEY,
       ruta_id BIGINT NOT NULL REFERENCES rutas_comerciales(id) ON DELETE CASCADE,
@@ -336,7 +334,9 @@ const DDL: Record<Ambito, string[]> = {
       actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE (ruta_id, prospecto_id)
     )`,
-    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_origen TEXT`,\n    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_referencia TEXT`,\n        `CREATE UNIQUE INDEX IF NOT EXISTS idx_rutas_visita_venta_unica ON rutas_comerciales_visitas(venta_origen, venta_referencia) WHERE venta_origen IS NOT NULL AND venta_referencia IS NOT NULL`,
+    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_origen TEXT`,
+    `ALTER TABLE rutas_comerciales_visitas ADD COLUMN IF NOT EXISTS venta_referencia TEXT`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_rutas_visita_venta_unica ON rutas_comerciales_visitas(venta_origen, venta_referencia) WHERE venta_origen IS NOT NULL AND venta_referencia IS NOT NULL`,
     `CREATE INDEX IF NOT EXISTS idx_rutas_comerciales_visitas_ruta ON rutas_comerciales_visitas(ruta_id, orden)`,
     `CREATE INDEX IF NOT EXISTS idx_rutas_comerciales_fecha ON rutas_comerciales(fecha_inicio DESC)`,
   ],

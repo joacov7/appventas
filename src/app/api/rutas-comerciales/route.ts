@@ -16,9 +16,16 @@ export async function GET(req: NextRequest) {
   const mode = req.nextUrl.searchParams.get("mode") || "prospectos";
   if (mode === "rutas") {
     const rows = await (prisma as any).$queryRawUnsafe(
-      `SELECT id, nombre, fecha_inicio, fecha_fin, origen, estado, prospectos_ids,
-              orden_ids, km_estimados, costo_estimado, notas, creado_en
-       FROM rutas_comerciales ORDER BY creado_en DESC LIMIT 50`
+      `SELECT r.id, r.nombre, r.fecha_inicio, r.fecha_fin, r.origen, r.estado, r.prospectos_ids,
+              r.orden_ids, r.km_estimados, r.km_reales, r.costo_estimado, r.costo_real, r.notas, r.creado_en,
+              COALESCE(json_agg(json_build_object(
+                'prospecto_id', v.prospecto_id, 'orden', v.orden, 'resultado', v.resultado,
+                'venta_total', v.venta_total, 'notas', v.notas, 'visitado_en', v.visitado_en
+              ) ORDER BY v.orden) FILTER (WHERE v.id IS NOT NULL), '[]'::json) AS visitas
+       FROM rutas_comerciales r
+       LEFT JOIN rutas_comerciales_visitas v ON v.ruta_id = r.id
+       GROUP BY r.id
+       ORDER BY r.creado_en DESC LIMIT 50`
     );
     return NextResponse.json(rows);
   }
@@ -49,6 +56,11 @@ export async function POST(req: NextRequest) {
   if (!nombre) return NextResponse.json({ error: "El viaje necesita un nombre." }, { status: 400 });
   if (!ids.length) return NextResponse.json({ error: "Seleccioná al menos un prospecto geolocalizado." }, { status: 400 });
   if (ids.length > 250) return NextResponse.json({ error: "Una ruta admite hasta 250 paradas." }, { status: 400 });
+  const validos = await (prisma as any).$queryRawUnsafe(
+    "SELECT id FROM prospectos WHERE id = ANY($1::int[]) AND lat IS NOT NULL AND lon IS NOT NULL",
+    ids
+  );
+  if (validos.length !== ids.length) return NextResponse.json({ error: "Hay prospectos inexistentes o sin coordenadas. Actualizá la selección." }, { status: 400 });
   const orden = Array.isArray(body.orden_ids)
     ? body.orden_ids.map(Number).filter((n: number) => ids.includes(n))
     : ids;
@@ -77,8 +89,41 @@ export async function PATCH(req: NextRequest) {
   const id = Number(body.id);
   const estado = ["borrador", "planificada", "en_curso", "completada", "cancelada"].includes(body.estado) ? body.estado : null;
   if (!Number.isInteger(id) || !estado) return NextResponse.json({ error: "Ruta o estado inválido." }, { status: 400 });
-  await (prisma as any).$executeRawUnsafe(
+  const result = await (prisma as any).$executeRawUnsafe(
     "UPDATE rutas_comerciales SET estado=$1, actualizado_en=NOW() WHERE id=$2", estado, id
+  );
+  return NextResponse.json({ ok: true, actualizadas: result });
+}
+
+export async function PUT(req: NextRequest) {
+  if (!(await isAdmin())) return NextResponse.json({ error: "Sin autorización" }, { status: 401 });
+  await ready();
+  const body = await req.json();
+  const rutaId = Number(body.ruta_id);
+  const prospectoId = Number(body.prospecto_id);
+  const resultados = ["pendiente", "visitado", "interesado", "venta", "volver", "no_interesa"];
+  const resultado = resultados.includes(body.resultado) ? body.resultado : null;
+  const venta = Number(body.venta_total);
+  if (!Number.isInteger(rutaId) || rutaId <= 0 || !Number.isInteger(prospectoId) || prospectoId <= 0 || !resultado || !Number.isFinite(venta) || venta < 0) {
+    return NextResponse.json({ error: "Datos de visita inválidos." }, { status: 400 });
+  }
+  const existe = await (prisma as any).$queryRawUnsafe(
+    "SELECT 1 FROM rutas_comerciales r, jsonb_array_elements_text(r.prospectos_ids) x WHERE r.id=$1 AND x.value=$2 LIMIT 1",
+    rutaId, String(prospectoId)
+  );
+  if (!existe.length) return NextResponse.json({ error: "El prospecto no pertenece a esta ruta." }, { status: 404 });
+  const orden = await (prisma as any).$queryRawUnsafe(
+    "SELECT COALESCE(array_position(ARRAY(SELECT jsonb_array_elements_text(orden_ids)), $2), 0) AS orden FROM rutas_comerciales WHERE id=$1",
+    rutaId, String(prospectoId)
+  );
+  await (prisma as any).$executeRawUnsafe(
+    `INSERT INTO rutas_comerciales_visitas (ruta_id, prospecto_id, orden, resultado, venta_total, notas, visitado_en, actualizado_en)
+     VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $4='pendiente' THEN NULL ELSE NOW() END,NOW())
+     ON CONFLICT (ruta_id, prospecto_id) DO UPDATE SET
+       resultado=EXCLUDED.resultado, venta_total=EXCLUDED.venta_total, notas=EXCLUDED.notas,
+       visitado_en=CASE WHEN EXCLUDED.resultado='pendiente' THEN NULL ELSE NOW() END, actualizado_en=NOW()`,
+    rutaId, prospectoId, Number(orden[0]?.orden || 0), resultado, venta,
+    String(body.notas || "").trim().slice(0, 1500) || null
   );
   return NextResponse.json({ ok: true });
 }

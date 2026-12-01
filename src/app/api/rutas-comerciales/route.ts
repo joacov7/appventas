@@ -14,6 +14,33 @@ export async function GET(req: NextRequest) {
   if (!(await isAdmin())) return NextResponse.json({ error: "Sin autorización" }, { status: 401 });
   await ready();
   const mode = req.nextUrl.searchParams.get("mode") || "prospectos";
+  if (mode === "ventas") {
+    const manuales = await (prisma as any).$queryRawUnsafe(
+      `SELECT 'registrada'::text AS origen, v.id::text AS referencia,
+              COALESCE(v.cliente_nombre, 'Venta #' || v.id::text) AS cliente,
+              v.total::float AS total, v.fecha::text AS fecha,
+              NULL::float AS costo_mercaderia, NULL::float AS utilidad_bruta
+       FROM ventas v
+       ORDER BY v.fecha DESC, v.id DESC LIMIT 200`
+    );
+    const pedidos = await (prisma as any).$queryRawUnsafe(
+      `SELECT 'pedido'::text AS origen, o.id::text AS referencia,
+              COALESCE(u.name, u.email, o."guestEmail", 'Pedido ' || o.id) AS cliente,
+              o.total::float AS total, o."createdAt"::date::text AS fecha,
+              CASE WHEN COUNT(oi.id) = COUNT(pp.product_id)
+                   THEN COALESCE(SUM(oi.quantity * pp.costo),0)::float ELSE NULL END AS costo_mercaderia,
+              CASE WHEN COUNT(oi.id) = COUNT(pp.product_id)
+                   THEN (o.total - COALESCE(SUM(oi.quantity * pp.costo),0))::float ELSE NULL END AS utilidad_bruta
+       FROM orders o
+       LEFT JOIN users u ON u.id=o."userId"
+       LEFT JOIN order_items oi ON oi."orderId"=o.id
+       LEFT JOIN product_pricing pp ON pp.product_id=oi."productId"
+       WHERE o.status IN ('PROCESSING','SHIPPED','DELIVERED')
+       GROUP BY o.id, u.name, u.email
+       ORDER BY o."createdAt" DESC LIMIT 200`
+    );
+    return NextResponse.json([...manuales, ...pedidos].sort((a:any,b:any) => String(b.fecha).localeCompare(String(a.fecha))));
+  }
   if (mode === "rutas") {
     const rows = await (prisma as any).$queryRawUnsafe(
       `SELECT r.id, r.nombre, r.fecha_inicio, r.fecha_fin, r.origen, r.estado, r.prospectos_ids,
@@ -21,7 +48,7 @@ export async function GET(req: NextRequest) {
               r.gasto_combustible, r.gasto_alojamiento, r.gasto_comidas, r.gasto_peajes, r.gasto_otros, r.notas, r.creado_en,
               COALESCE(json_agg(json_build_object(
                 'prospecto_id', v.prospecto_id, 'orden', v.orden, 'resultado', v.resultado,
-                'venta_total', v.venta_total, 'notas', v.notas, 'visitado_en', v.visitado_en
+                'venta_total', v.venta_total, 'venta_origen', v.venta_origen, 'venta_referencia', v.venta_referencia, 'notas', v.notas, 'visitado_en', v.visitado_en
               ) ORDER BY v.orden) FILTER (WHERE v.id IS NOT NULL), '[]'::json) AS visitas
        FROM rutas_comerciales r
        LEFT JOIN rutas_comerciales_visitas v ON v.ruta_id = r.id
@@ -126,9 +153,18 @@ export async function PUT(req: NextRequest) {
   const prospectoId = Number(body.prospecto_id);
   const resultados = ["pendiente", "visitado", "interesado", "venta", "volver", "no_interesa"];
   const resultado = resultados.includes(body.resultado) ? body.resultado : null;
+  const ventaOrigen = ["registrada", "pedido"].includes(body.venta_origen) ? body.venta_origen : null;
+  const ventaReferencia = body.venta_referencia ? String(body.venta_referencia).slice(0, 120) : null;
   const venta = Number(body.venta_total);
   if (!Number.isInteger(rutaId) || rutaId <= 0 || !Number.isInteger(prospectoId) || prospectoId <= 0 || !resultado || !Number.isFinite(venta) || venta < 0) {
     return NextResponse.json({ error: "Datos de visita inválidos." }, { status: 400 });
+  }
+  if (ventaReferencia && !ventaOrigen) return NextResponse.json({ error: "Indicá el origen de la venta." }, { status: 400 });
+  if (ventaReferencia) {
+    const validaVenta = ventaOrigen === "registrada"
+      ? await (prisma as any).$queryRawUnsafe("SELECT total FROM ventas WHERE id::text=$1", ventaReferencia)
+      : await (prisma as any).$queryRawUnsafe("SELECT total FROM orders WHERE id=$1 AND status IN ('PROCESSING','SHIPPED','DELIVERED')", ventaReferencia);
+    if (!validaVenta.length) return NextResponse.json({ error: "La venta seleccionada no existe o no está confirmada." }, { status: 400 });
   }
   const existe = await (prisma as any).$queryRawUnsafe(
     "SELECT 1 FROM rutas_comerciales r, jsonb_array_elements_text(r.prospectos_ids) x WHERE r.id=$1 AND x.value=$2 LIMIT 1",
@@ -140,12 +176,12 @@ export async function PUT(req: NextRequest) {
     rutaId, String(prospectoId)
   );
   await (prisma as any).$executeRawUnsafe(
-    `INSERT INTO rutas_comerciales_visitas (ruta_id, prospecto_id, orden, resultado, venta_total, notas, visitado_en, actualizado_en)
-     VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $4='pendiente' THEN NULL ELSE NOW() END,NOW())
+    `INSERT INTO rutas_comerciales_visitas (ruta_id, prospecto_id, orden, resultado, venta_total, venta_origen, venta_referencia, notas, visitado_en, actualizado_en)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $4='pendiente' THEN NULL ELSE NOW() END,NOW())
      ON CONFLICT (ruta_id, prospecto_id) DO UPDATE SET
-       resultado=EXCLUDED.resultado, venta_total=EXCLUDED.venta_total, notas=EXCLUDED.notas,
+       resultado=EXCLUDED.resultado, venta_total=EXCLUDED.venta_total, venta_origen=EXCLUDED.venta_origen, venta_referencia=EXCLUDED.venta_referencia, notas=EXCLUDED.notas,
        visitado_en=CASE WHEN EXCLUDED.resultado='pendiente' THEN NULL ELSE NOW() END, actualizado_en=NOW()`,
-    rutaId, prospectoId, Number(orden[0]?.orden || 0), resultado, venta,
+    rutaId, prospectoId, Number(orden[0]?.orden || 0), resultado, venta, ventaOrigen, ventaReferencia,
     String(body.notas || "").trim().slice(0, 1500) || null
   );
   return NextResponse.json({ ok: true });

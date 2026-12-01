@@ -317,6 +317,11 @@ const DDL: Record<Ambito, string[]> = {
     )`,
     `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS km_reales NUMERIC(10,2)`,
     `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS costo_real NUMERIC(12,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS gasto_combustible NUMERIC(12,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS gasto_alojamiento NUMERIC(12,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS gasto_comidas NUMERIC(12,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS gasto_peajes NUMERIC(12,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE rutas_comerciales ADD COLUMN IF NOT EXISTS gasto_otros NUMERIC(12,2) NOT NULL DEFAULT 0`,
     `CREATE TABLE IF NOT EXISTS rutas_comerciales_visitas (
       id BIGSERIAL PRIMARY KEY,
       ruta_id BIGINT NOT NULL REFERENCES rutas_comerciales(id) ON DELETE CASCADE,

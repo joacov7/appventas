@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
               CASE WHEN COUNT(oi.id) = COUNT(pp.costo)
                    THEN COALESCE(SUM(oi.quantity * pp.costo),0)::float ELSE NULL END AS costo_mercaderia,
               CASE WHEN COUNT(oi.id) = COUNT(pp.costo)
-                   THEN (o.total - COALESCE(SUM(oi.quantity * pp.costo),0))::float ELSE NULL END AS utilidad_bruta
+                   THEN (o.subtotal - COALESCE(SUM(oi.quantity * pp.costo),0))::float ELSE NULL END AS utilidad_bruta
        FROM orders o
        LEFT JOIN users u ON u.id=o."userId"
        LEFT JOIN order_items oi ON oi."orderId"=o.id

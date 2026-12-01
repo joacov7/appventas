@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
 import {
   LayoutDashboard, Package, ShoppingBag, Store, LogOut, Tag, Truck, Images,
   Users, BarChart2, Mail, Layers, Gift, RefreshCw, MessageCircle, TrendingDown,
-  CircleDot, BookOpen, Megaphone, Menu, X, Settings, Bot, Brain, Cpu, CheckSquare, Factory, Calculator, CalendarDays, Inbox, Clock, Heart, Receipt, HelpCircle, Wand2, Bell, PackageCheck, Eraser, Info, Tags, Film, Target, DollarSign, Handshake, Briefcase, KanbanSquare, ScrollText, ListChecks, ChevronDown,
+  CircleDot, BookOpen, Megaphone, Menu, X, Settings, Bot, Brain, Cpu, CheckSquare, Factory, Calculator, CalendarDays, Inbox, Clock, Heart, Receipt, HelpCircle, Wand2, Bell, PackageCheck, Eraser, Info, Tags, Film, Target, DollarSign, Handshake, Briefcase, KanbanSquare, ScrollText, ListChecks, ChevronDown, Route,
 } from "lucide-react";
 
 const GRUPOS = [
@@ -30,6 +30,7 @@ const GRUPOS = [
   { grupo: "Clientes y CRM", items: [
     { href: "/admin/bandeja", label: "Bandeja", icon: Inbox },
     { href: "/admin/captacion", label: "Captación", icon: Users },
+    { href: "/admin/rutas-comerciales", label: "Rutas comerciales", icon: Route },
     { href: "/admin/seguimiento", label: "Seguimiento", icon: Clock },
     { href: "/admin/postventa", label: "Postventa", icon: Heart },
     { href: "/admin/referidos", label: "Referidos", icon: Gift },

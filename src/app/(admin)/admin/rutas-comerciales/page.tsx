@@ -102,13 +102,13 @@ export default function RutasComercialesPage() {
     await cargar();
   }
   async function guardarGastos(rutaId: number) {
-    const costoReal = Number((document.getElementById(`costo-real-${rutaId}`) as HTMLInputElement)?.value || 0);
-    const kmReales = Number((document.getElementById(`km-real-${rutaId}`) as HTMLInputElement)?.value || 0);
+    const leer = (campo: string) => Number((document.getElementById(`${campo}-${rutaId}`) as HTMLInputElement)?.value || 0);
+    const gastos = { gasto_combustible: leer("combustible"), gasto_alojamiento: leer("alojamiento"), gasto_comidas: leer("comidas"), gasto_peajes: leer("peajes"), gasto_otros: leer("otros"), km_reales: leer("km-real") };
     try {
-      const res = await fetch("/api/rutas-comerciales", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: rutaId, costo_real: costoReal, km_reales: kmReales }) });
+      const res = await fetch("/api/rutas-comerciales", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: rutaId, ...gastos }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudieron guardar los gastos reales.");
-      setMensaje("Gastos reales actualizados.");
+      setMensaje("Desglose de gastos y kilómetros actualizado.");
       await cargar();
     } catch (e: any) { setMensaje(e.message || "Error al guardar gastos."); }
   }
@@ -200,11 +200,16 @@ export default function RutasComercialesPage() {
               <div><p className="text-sm font-bold">{new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(utilidad)}</p><p className="text-[10px] text-slate-500">Utilidad bruta con costo cargado</p></div>
             </div>
             <div className="mt-3 rounded-lg border border-slate-100 p-2">
-              <p className="text-xs font-semibold">Gastos reales totales del viaje</p>
+              <p className="text-xs font-semibold">Desglose de gastos reales (ARS)</p>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                <input id={`costo-real-${r.id}`} type="number" min="0" defaultValue={r.costo_real || 0} placeholder="Costo real ARS" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
-                <input id={`km-real-${r.id}`} type="number" min="0" step="0.1" defaultValue={r.km_reales || 0} placeholder="Km reales" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
+                <input id={`combustible-${r.id}`} type="number" min="0" defaultValue={r.gasto_combustible || 0} placeholder="Combustible" aria-label="Combustible" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
+                <input id={`alojamiento-${r.id}`} type="number" min="0" defaultValue={r.gasto_alojamiento || 0} placeholder="Alojamiento" aria-label="Alojamiento" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
+                <input id={`comidas-${r.id}`} type="number" min="0" defaultValue={r.gasto_comidas || 0} placeholder="Comidas" aria-label="Comidas" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
+                <input id={`peajes-${r.id}`} type="number" min="0" defaultValue={r.gasto_peajes || 0} placeholder="Peajes" aria-label="Peajes" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
+                <input id={`otros-${r.id}`} type="number" min="0" defaultValue={r.gasto_otros || 0} placeholder="Otros" aria-label="Otros gastos" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
+                <input id={`km-real-${r.id}`} type="number" min="0" step="0.1" defaultValue={r.km_reales || 0} placeholder="Km reales" aria-label="Kilómetros reales" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
               </div>
+              <p className="mt-2 text-xs text-slate-500">El costo real total se calcula sumando las cinco categorías.</p>
               <button onClick={()=>guardarGastos(r.id)} className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">Guardar gastos y kilómetros</button>
             </div>
             <div className="mt-3 space-y-2">

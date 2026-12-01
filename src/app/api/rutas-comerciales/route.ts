@@ -17,7 +17,8 @@ export async function GET(req: NextRequest) {
   if (mode === "rutas") {
     const rows = await (prisma as any).$queryRawUnsafe(
       `SELECT r.id, r.nombre, r.fecha_inicio, r.fecha_fin, r.origen, r.estado, r.prospectos_ids,
-              r.orden_ids, r.km_estimados, r.km_reales, r.costo_estimado, r.costo_real,\n              r.gasto_combustible, r.gasto_alojamiento, r.gasto_comidas, r.gasto_peajes, r.gasto_otros, r.notas, r.creado_en,
+              r.orden_ids, r.km_estimados, r.km_reales, r.costo_estimado, r.costo_real,
+              r.gasto_combustible, r.gasto_alojamiento, r.gasto_comidas, r.gasto_peajes, r.gasto_otros, r.notas, r.creado_en,
               COALESCE(json_agg(json_build_object(
                 'prospecto_id', v.prospecto_id, 'orden', v.orden, 'resultado', v.resultado,
                 'venta_total', v.venta_total, 'notas', v.notas, 'visitado_en', v.visitado_en
@@ -89,10 +90,20 @@ export async function PATCH(req: NextRequest) {
   const id = Number(body.id);
   const estado = ["borrador", "planificada", "en_curso", "completada", "cancelada"].includes(body.estado) ? body.estado : null;
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Ruta inválida." }, { status: 400 });
-  if (Array.isArray(body.orden_ids)) {\n    const ids = [...new Set(body.orden_ids.map(Number).filter((n: number) => Number.isInteger(n) && n > 0))];\n    const validos = await (prisma as any).$queryRawUnsafe("SELECT prospectos_ids FROM rutas_comerciales WHERE id=$1", id);\n    if (!validos.length) return NextResponse.json({ error: "Ruta inexistente." }, { status: 404 });\n    const permitidos = (validos[0].prospectos_ids || []).map(Number);\n    if (ids.length !== permitidos.length || ids.some((n: number) => !permitidos.includes(n))) return NextResponse.json({ error: "El orden debe incluir todas las paradas de la ruta, sin duplicados." }, { status: 400 });\n    await (prisma as any).$executeRawUnsafe("UPDATE rutas_comerciales SET orden_ids=$1::jsonb, actualizado_en=NOW() WHERE id=$2", JSON.stringify(ids), id);\n    return NextResponse.json({ ok: true, orden_ids: ids });\n  }\n  if (estado) {
-    const result = await (prisma as any).$executeRawUnsafe(
-      "UPDATE rutas_comerciales SET estado=$1, actualizado_en=NOW() WHERE id=$2", estado, id
-    );
+
+  if (Array.isArray(body.orden_ids)) {
+    const ids = [...new Set(body.orden_ids.map(Number).filter((n: number) => Number.isInteger(n) && n > 0))];
+    const rows = await (prisma as any).$queryRawUnsafe("SELECT prospectos_ids FROM rutas_comerciales WHERE id=$1", id);
+    if (!rows.length) return NextResponse.json({ error: "Ruta inexistente." }, { status: 404 });
+    const permitidos = (rows[0].prospectos_ids || []).map(Number);
+    if (ids.length !== permitidos.length || ids.some((n: number) => !permitidos.includes(n))) {
+      return NextResponse.json({ error: "El orden debe incluir todas las paradas, sin duplicados." }, { status: 400 });
+    }
+    await (prisma as any).$executeRawUnsafe("UPDATE rutas_comerciales SET orden_ids=$1::jsonb, actualizado_en=NOW() WHERE id=$2", JSON.stringify(ids), id);
+    return NextResponse.json({ ok: true, orden_ids: ids });
+  }
+  if (estado) {
+    const result = await (prisma as any).$executeRawUnsafe("UPDATE rutas_comerciales SET estado=$1, actualizado_en=NOW() WHERE id=$2", estado, id);
     return NextResponse.json({ ok: true, actualizadas: result });
   }
   const costoReal = Number(body.costo_real);
@@ -101,7 +112,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Ingresá costos y kilómetros reales válidos." }, { status: 400 });
   }
   const result = await (prisma as any).$executeRawUnsafe(
-    "UPDATE rutas_comerciales SET costo_real=$1, km_reales=$2, actualizado_en=NOW() WHERE id=$3",
+    "UPDATE rutas_comerciales SET costo_real=$1, gasto_otros=$1, km_reales=$2, actualizado_en=NOW() WHERE id=$3",
     costoReal, kmReales, id
   );
   return NextResponse.json({ ok: true, actualizadas: result });

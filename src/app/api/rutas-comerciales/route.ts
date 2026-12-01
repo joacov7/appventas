@@ -134,15 +134,23 @@ export async function PATCH(req: NextRequest) {
     const result = await (prisma as any).$executeRawUnsafe("UPDATE rutas_comerciales SET estado=$1, actualizado_en=NOW() WHERE id=$2", estado, id);
     return NextResponse.json({ ok: true, actualizadas: result });
   }
-  const costoReal = Number(body.costo_real);
-  const kmReales = Number(body.km_reales);
-  if (!Number.isFinite(costoReal) || costoReal < 0 || !Number.isFinite(kmReales) || kmReales < 0) {
-    return NextResponse.json({ error: "Ingresá costos y kilómetros reales válidos." }, { status: 400 });
+  const kmReales = Number(body.km_reales ?? 0);
+  const camposGasto = ["gasto_combustible", "gasto_alojamiento", "gasto_comidas", "gasto_peajes", "gasto_otros"] as const;
+  const enviaDesglose = camposGasto.some((campo) => Object.prototype.hasOwnProperty.call(body, campo));
+  const gastos = camposGasto.map((campo) => Number(body[campo] ?? 0));
+  const costoReal = enviaDesglose ? gastos.reduce((sum, valor) => sum + valor, 0) : Number(body.costo_real);
+  if (!Number.isFinite(costoReal) || costoReal < 0 || !Number.isFinite(kmReales) || kmReales < 0 || gastos.some((valor) => !Number.isFinite(valor) || valor < 0)) {
+    return NextResponse.json({ error: "Ingresá costos y kilómetros reales válidos (sin valores negativos)." }, { status: 400 });
   }
-  const result = await (prisma as any).$executeRawUnsafe(
-    "UPDATE rutas_comerciales SET costo_real=$1, km_reales=$2, actualizado_en=NOW() WHERE id=$3",
-    costoReal, kmReales, id
-  );
+  const result = enviaDesglose
+    ? await (prisma as any).$executeRawUnsafe(
+        "UPDATE rutas_comerciales SET costo_real=$1, km_reales=$2, gasto_combustible=$3, gasto_alojamiento=$4, gasto_comidas=$5, gasto_peajes=$6, gasto_otros=$7, actualizado_en=NOW() WHERE id=$8",
+        costoReal, kmReales, ...gastos, id
+      )
+    : await (prisma as any).$executeRawUnsafe(
+        "UPDATE rutas_comerciales SET costo_real=$1, km_reales=$2, actualizado_en=NOW() WHERE id=$3",
+        costoReal, kmReales, id
+      );
   return NextResponse.json({ ok: true, actualizadas: result });
 }
 

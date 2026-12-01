@@ -88,9 +88,21 @@ export async function PATCH(req: NextRequest) {
   const body = await req.json();
   const id = Number(body.id);
   const estado = ["borrador", "planificada", "en_curso", "completada", "cancelada"].includes(body.estado) ? body.estado : null;
-  if (!Number.isInteger(id) || !estado) return NextResponse.json({ error: "Ruta o estado inválido." }, { status: 400 });
+  if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Ruta inválida." }, { status: 400 });
+  if (estado) {
+    const result = await (prisma as any).$executeRawUnsafe(
+      "UPDATE rutas_comerciales SET estado=$1, actualizado_en=NOW() WHERE id=$2", estado, id
+    );
+    return NextResponse.json({ ok: true, actualizadas: result });
+  }
+  const costoReal = Number(body.costo_real);
+  const kmReales = Number(body.km_reales);
+  if (!Number.isFinite(costoReal) || costoReal < 0 || !Number.isFinite(kmReales) || kmReales < 0) {
+    return NextResponse.json({ error: "Ingresá costos y kilómetros reales válidos." }, { status: 400 });
+  }
   const result = await (prisma as any).$executeRawUnsafe(
-    "UPDATE rutas_comerciales SET estado=$1, actualizado_en=NOW() WHERE id=$2", estado, id
+    "UPDATE rutas_comerciales SET costo_real=$1, km_reales=$2, actualizado_en=NOW() WHERE id=$3",
+    costoReal, kmReales, id
   );
   return NextResponse.json({ ok: true, actualizadas: result });
 }

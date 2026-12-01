@@ -80,33 +80,55 @@ export async function POST(req: NextRequest) {
   await ready();
   const body = await req.json();
   const nombre = String(body.nombre || "").trim().slice(0, 120);
-  const ids = Array.isArray(body.prospectos_ids)
-    ? [...new Set(body.prospectos_ids.map(Number).filter((n: number) => Number.isInteger(n) && n > 0))]
-    : [];
+  const ids: number[] = Array.from(new Set(
+    (Array.isArray(body.prospectos_ids) ? body.prospectos_ids as unknown[] : [])
+      .map((value) => Number(value))
+      .filter((value) => Number.isInteger(value) && value > 0)
+  ));
+  const validarFecha = (value: unknown): string | null | undefined => {
+    if (value == null || value === "") return null;
+    const fecha = String(value);
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fecha)) return undefined;
+    const parsed = new Date(`${fecha}T00:00:00Z`);
+    return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== fecha ? undefined : fecha;
+  };
+  const fechaInicio = validarFecha(body.fecha_inicio);
+  const fechaFin = validarFecha(body.fecha_fin);
+  const costoEstimado = Number(body.costo_estimado ?? 0);
+  const kmEstimados = body.km_estimados == null || body.km_estimados === "" ? null : Number(body.km_estimados);
   if (!nombre) return NextResponse.json({ error: "El viaje necesita un nombre." }, { status: 400 });
   if (!ids.length) return NextResponse.json({ error: "Seleccioná al menos un prospecto geolocalizado." }, { status: 400 });
   if (ids.length > 250) return NextResponse.json({ error: "Una ruta admite hasta 250 paradas." }, { status: 400 });
+  if (fechaInicio === undefined || fechaFin === undefined || (fechaInicio && fechaFin && fechaFin < fechaInicio)) {
+    return NextResponse.json({ error: "Las fechas del viaje no son válidas: revisá el período desde/hasta." }, { status: 400 });
+  }
+  if (!Number.isFinite(costoEstimado) || costoEstimado < 0 || (kmEstimados !== null && (!Number.isFinite(kmEstimados) || kmEstimados < 0))) {
+    return NextResponse.json({ error: "El costo y los kilómetros estimados deben ser números válidos y no negativos." }, { status: 400 });
+  }
   const validos = await (prisma as any).$queryRawUnsafe(
     "SELECT id FROM prospectos WHERE id = ANY($1::int[]) AND lat IS NOT NULL AND lon IS NOT NULL",
     ids
   );
   if (validos.length !== ids.length) return NextResponse.json({ error: "Hay prospectos inexistentes o sin coordenadas. Actualizá la selección." }, { status: 400 });
   const orden = Array.isArray(body.orden_ids)
-    ? body.orden_ids.map(Number).filter((n: number) => ids.includes(n))
+    ? Array.from(new Set((body.orden_ids as unknown[]).map((value) => Number(value)).filter((value) => Number.isInteger(value) && ids.includes(value))))
     : ids;
+  if (orden.length !== ids.length) {
+    return NextResponse.json({ error: "El orden de paradas debe incluir cada prospecto una sola vez." }, { status: 400 });
+  }
   const rows = await (prisma as any).$queryRawUnsafe(
     `INSERT INTO rutas_comerciales
       (nombre, fecha_inicio, fecha_fin, origen, prospectos_ids, orden_ids, km_estimados, costo_estimado, notas)
      VALUES ($1,$2::date,$3::date,$4,$5::jsonb,$6::jsonb,$7,$8,$9)
      RETURNING id, nombre, fecha_inicio, fecha_fin, origen, prospectos_ids, orden_ids, costo_estimado, notas, creado_en`,
     nombre,
-    body.fecha_inicio || null,
-    body.fecha_fin || null,
+    fechaInicio,
+    fechaFin,
     String(body.origen || "").trim().slice(0, 180) || null,
     JSON.stringify(ids),
     JSON.stringify(orden.length ? orden : ids),
-    Number.isFinite(Number(body.km_estimados)) ? Number(body.km_estimados) : null,
-    Math.max(0, Number(body.costo_estimado) || 0),
+    kmEstimados,
+    costoEstimado,
     String(body.notas || "").trim().slice(0, 2000) || null
   );
   return NextResponse.json({ ok: true, ruta: rows[0] }, { status: 201 });

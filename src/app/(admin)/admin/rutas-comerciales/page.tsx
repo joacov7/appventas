@@ -193,14 +193,14 @@ export default function RutasComercialesPage() {
           return <div key={r.id} className="rounded-xl border border-slate-100 p-3">
             <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{r.nombre}</p><span className="text-[10px] uppercase text-slate-500">{r.estado}</span></div>
             <p className="mt-1 text-xs text-slate-500">{Array.isArray(r.prospectos_ids) ? r.prospectos_ids.length : 0} paradas · Costo estimado {new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:0}).format(Number(r.costo_estimado)||0)}</p>
-            <div className="mt-2 grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2 text-center">
+            <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg bg-slate-50 p-2 text-center">
               <div><p className="text-sm font-bold">{completadas}/{r.prospectos_ids?.length||0}</p><p className="text-[10px] text-slate-500">Visitados</p></div>
               <div><p className="text-sm font-bold">{new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(ventas)}</p><p className="text-[10px] text-slate-500">Ventas ARS</p></div>
               <div><p className="text-sm font-bold">{visitas.filter(v=>v.resultado==="interesado"||v.resultado==="volver").length}</p><p className="text-[10px] text-slate-500">Seguimientos</p></div>
-              <div><p className="text-sm font-bold">{new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(utilidad)}</p><p className="text-[10px] text-slate-500">Utilidad bruta conocida</p></div>
+              <div><p className="text-sm font-bold">{new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(utilidad)}</p><p className="text-[10px] text-slate-500">Utilidad bruta con costo cargado</p></div>
             </div>
             <div className="mt-3 rounded-lg border border-slate-100 p-2">
-              <p className="text-xs font-semibold">Gastos reales del viaje</p>
+              <p className="text-xs font-semibold">Gastos reales totales del viaje</p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <input id={`costo-real-${r.id}`} type="number" min="0" defaultValue={r.costo_real || 0} placeholder="Costo real ARS" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
                 <input id={`km-real-${r.id}`} type="number" min="0" step="0.1" defaultValue={r.km_reales || 0} placeholder="Km reales" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>

@@ -28,9 +28,9 @@ export async function GET(req: NextRequest) {
       `SELECT 'pedido'::text AS origen, o.id::text AS referencia,
               COALESCE(u.name, u.email, o."guestEmail", 'Pedido ' || o.id) AS cliente,
               o.total::float AS total, o."createdAt"::date::text AS fecha,
-              CASE WHEN COUNT(oi.id) = COUNT(pp.product_id)
+              CASE WHEN COUNT(oi.id) = COUNT(pp.costo)
                    THEN COALESCE(SUM(oi.quantity * pp.costo),0)::float ELSE NULL END AS costo_mercaderia,
-              CASE WHEN COUNT(oi.id) = COUNT(pp.product_id)
+              CASE WHEN COUNT(oi.id) = COUNT(pp.costo)
                    THEN (o.total - COALESCE(SUM(oi.quantity * pp.costo),0))::float ELSE NULL END AS utilidad_bruta
        FROM orders o
        LEFT JOIN users u ON u.id=o."userId"

@@ -9,7 +9,7 @@ type Prospecto = {
   estado: string; puntos: number | null; puntaje: string | null;
 };
 type Visita = { prospecto_id: number; resultado: string; venta_total: number; notas: string | null };
-type Ruta = { id: number; nombre: string; estado: string; prospectos_ids: number[]; orden_ids?: number[]; costo_estimado: number; costo_real?: number; km_reales?: number; creado_en: string; visitas?: Visita[] };
+type Ruta = { id: number; nombre: string; estado: string; prospectos_ids: number[]; orden_ids?: number[]; costo_estimado: number; costo_real?: number; gasto_combustible?: number; gasto_alojamiento?: number; gasto_comidas?: number; gasto_peajes?: number; gasto_otros?: number; km_reales?: number; creado_en: string; visitas?: Visita[] };
 
 export default function RutasComercialesPage() {
   const [prospectos, setProspectos] = useState<Prospecto[]>([]);
@@ -65,7 +65,7 @@ export default function RutasComercialesPage() {
     const costoReal = Number((document.getElementById(`costo-real-${rutaId}`) as HTMLInputElement)?.value || 0);
     const kmReales = Number((document.getElementById(`km-real-${rutaId}`) as HTMLInputElement)?.value || 0);
     try {
-      const res = await fetch("/api/rutas-comerciales", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: rutaId, costo_real: costoReal, km_reales: kmReales }) });
+      const res = await fetch("/api/rutas-comerciales", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: rutaId, gasto_combustible:gasto("combustible"), gasto_alojamiento:gasto("alojamiento"), gasto_comidas:gasto("comidas"), gasto_peajes:gasto("peajes"), gasto_otros:gasto("otros"), km_reales: kmReales }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudieron guardar los gastos reales.");
       setMensaje("Gastos reales actualizados.");
@@ -140,7 +140,7 @@ export default function RutasComercialesPage() {
             <label className="block text-xs font-semibold text-slate-600"><span className="inline-flex items-center gap-1"><Fuel size={14}/> Costo estimado del viaje (ARS)</span><input type="number" min="0" value={costo} onChange={e=>setCosto(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
             <label className="block text-xs font-semibold text-slate-600">Notas<textarea value={notas} onChange={e=>setNotas(e.target.value)} rows={2} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
           </div>
-          <div className="mt-4 rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Paradas seleccionadas</p><p className="mt-1 text-2xl font-bold text-slate-900">{seleccion.length}</p><p className="text-xs text-slate-500">El orden actual sigue la selección. Podés reordenarlo desde Google Maps.</p></div>
+          <div className="mt-4 rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Paradas seleccionadas</p><p className="mt-1 text-2xl font-bold text-slate-900">{seleccion.length}</p><p className="text-xs text-slate-500">Ordená las paradas por cercanía antes de guardar. La distancia es geográfica, no vial.</p><button type="button" onClick={()=>setSeleccion(optimizarOrden(seleccion))} className="mt-2 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700">Optimizar orden de paradas</button></div>
           <button disabled={guardando || !seleccion.length} onClick={guardar} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"><Save size={16}/>{guardando ? "Guardando..." : "Guardar viaje"}</button>
           {seleccion.length>0 && <a href={mapaUrl(seleccion)} target="_blank" rel="noreferrer" className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700"><ExternalLink size={16}/> Abrir recorrido en Google Maps</a>}
           {mensaje && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{mensaje}</p>}

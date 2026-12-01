@@ -123,7 +123,7 @@ export async function PATCH(req: NextRequest) {
     const ids = [...new Set(body.orden_ids.map(Number).filter((n: number) => Number.isInteger(n) && n > 0))];
     const rows = await (prisma as any).$queryRawUnsafe("SELECT prospectos_ids FROM rutas_comerciales WHERE id=$1", id);
     if (!rows.length) return NextResponse.json({ error: "Ruta inexistente." }, { status: 404 });
-    const permitidos = (rows[0].prospectos_ids || []).map(Number);
+    const permitidos: number[] = ((rows[0].prospectos_ids || []) as unknown[]).map((value) => Number(value));
     if (ids.length !== permitidos.length || ids.some((n: number) => !permitidos.includes(n))) {
       return NextResponse.json({ error: "El orden debe incluir todas las paradas, sin duplicados." }, { status: 400 });
     }

@@ -15,6 +15,7 @@ export async function GET(req: NextRequest) {
   await ready();
   const mode = req.nextUrl.searchParams.get("mode") || "prospectos";
   if (mode === "ventas") {
+    await ensureSchema("ventas_registradas");
     await ensureSchema("pricing");
     const manuales = await (prisma as any).$queryRawUnsafe(
       `SELECT 'registrada'::text AS origen, v.id::text AS referencia,

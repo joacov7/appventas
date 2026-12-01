@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
   const validarFecha = (value: unknown): string | null | undefined => {
     if (value == null || value === "") return null;
     const fecha = String(value);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fecha)) return undefined;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return undefined;
     const parsed = new Date(`${fecha}T00:00:00Z`);
     return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== fecha ? undefined : fecha;
   };

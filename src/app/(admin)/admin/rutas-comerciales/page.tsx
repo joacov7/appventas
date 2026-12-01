@@ -9,7 +9,7 @@ type Prospecto = {
   estado: string; puntos: number | null; puntaje: string | null;
 };
 type Visita = { prospecto_id: number; resultado: string; venta_total: number; notas: string | null };
-type Ruta = { id: number; nombre: string; estado: string; prospectos_ids: number[]; costo_estimado: number; creado_en: string; visitas?: Visita[] };
+type Ruta = { id: number; nombre: string; estado: string; prospectos_ids: number[]; orden_ids?: number[]; costo_estimado: number; costo_real?: number; km_reales?: number; creado_en: string; visitas?: Visita[] };
 
 export default function RutasComercialesPage() {
   const [prospectos, setProspectos] = useState<Prospecto[]>([]);
@@ -61,6 +61,18 @@ export default function RutasComercialesPage() {
     const waypoints = paradas.slice(0, -1).map(destino).join("|");
     return `${base}&origin=${origin}&destination=${destination}&travelmode=driving${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}`;
   }
+  async function guardarGastos(rutaId: number) {
+    const costoReal = Number((document.getElementById(`costo-real-${rutaId}`) as HTMLInputElement)?.value || 0);
+    const kmReales = Number((document.getElementById(`km-real-${rutaId}`) as HTMLInputElement)?.value || 0);
+    try {
+      const res = await fetch("/api/rutas-comerciales", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: rutaId, costo_real: costoReal, km_reales: kmReales }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudieron guardar los gastos reales.");
+      setMensaje("Gastos reales actualizados.");
+      await cargar();
+    } catch (e: any) { setMensaje(e.message || "Error al guardar gastos."); }
+  }
+
   async function registrarVisita(rutaId: number, prospectoId: number, resultado: string, ventaTotal: number, notas: string) {
     try {
       const res = await fetch("/api/rutas-comerciales", {
@@ -144,6 +156,14 @@ export default function RutasComercialesPage() {
               <div><p className="text-sm font-bold">{completadas}/{r.prospectos_ids?.length||0}</p><p className="text-[10px] text-slate-500">Visitados</p></div>
               <div><p className="text-sm font-bold">{new Intl.NumberFormat("es-AR",{notation:"compact",maximumFractionDigits:1}).format(ventas)}</p><p className="text-[10px] text-slate-500">Ventas ARS</p></div>
               <div><p className="text-sm font-bold">{visitas.filter(v=>v.resultado==="interesado"||v.resultado==="volver").length}</p><p className="text-[10px] text-slate-500">Seguimientos</p></div>
+            </div>
+            <div className="mt-3 rounded-lg border border-slate-100 p-2">
+              <p className="text-xs font-semibold">Gastos reales del viaje</p>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <input id={`costo-real-${r.id}`} type="number" min="0" defaultValue={r.costo_real || 0} placeholder="Costo real ARS" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
+                <input id={`km-real-${r.id}`} type="number" min="0" step="0.1" defaultValue={r.km_reales || 0} placeholder="Km reales" className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-xs"/>
+              </div>
+              <button onClick={()=>guardarGastos(r.id)} className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">Guardar gastos y kilómetros</button>
             </div>
             <div className="mt-3 space-y-2">
               {(r.orden_ids || r.prospectos_ids || []).map((id:number)=>{

@@ -15,6 +15,7 @@ export async function GET(req: NextRequest) {
   await ready();
   const mode = req.nextUrl.searchParams.get("mode") || "prospectos";
   if (mode === "ventas") {
+    await ensureSchema("pricing");
     const manuales = await (prisma as any).$queryRawUnsafe(
       `SELECT 'registrada'::text AS origen, v.id::text AS referencia,
               COALESCE(v.cliente_nombre, 'Venta #' || v.id::text) AS cliente,
@@ -139,7 +140,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Ingresá costos y kilómetros reales válidos." }, { status: 400 });
   }
   const result = await (prisma as any).$executeRawUnsafe(
-    "UPDATE rutas_comerciales SET costo_real=$1, gasto_otros=$1, km_reales=$2, actualizado_en=NOW() WHERE id=$3",
+    "UPDATE rutas_comerciales SET costo_real=$1, km_reales=$2, actualizado_en=NOW() WHERE id=$3",
     costoReal, kmReales, id
   );
   return NextResponse.json({ ok: true, actualizadas: result });
@@ -160,11 +161,13 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "Datos de visita inválidos." }, { status: 400 });
   }
   if (ventaReferencia && !ventaOrigen) return NextResponse.json({ error: "Indicá el origen de la venta." }, { status: 400 });
+  let ventaValidada = venta;
   if (ventaReferencia) {
     const validaVenta = ventaOrigen === "registrada"
-      ? await (prisma as any).$queryRawUnsafe("SELECT total FROM ventas WHERE id::text=$1", ventaReferencia)
-      : await (prisma as any).$queryRawUnsafe("SELECT total FROM orders WHERE id=$1 AND status IN ('PROCESSING','SHIPPED','DELIVERED')", ventaReferencia);
+      ? await (prisma as any).$queryRawUnsafe("SELECT total::float AS total FROM ventas WHERE id::text=$1", ventaReferencia)
+      : await (prisma as any).$queryRawUnsafe("SELECT total::float AS total FROM orders WHERE id=$1 AND status IN ('PROCESSING','SHIPPED','DELIVERED')", ventaReferencia);
     if (!validaVenta.length) return NextResponse.json({ error: "La venta seleccionada no existe o no está confirmada." }, { status: 400 });
+    ventaValidada = Number(validaVenta[0].total);
   }
   const existe = await (prisma as any).$queryRawUnsafe(
     "SELECT 1 FROM rutas_comerciales r, jsonb_array_elements_text(r.prospectos_ids) x WHERE r.id=$1 AND x.value=$2 LIMIT 1",
@@ -181,7 +184,7 @@ export async function PUT(req: NextRequest) {
      ON CONFLICT (ruta_id, prospecto_id) DO UPDATE SET
        resultado=EXCLUDED.resultado, venta_total=EXCLUDED.venta_total, venta_origen=EXCLUDED.venta_origen, venta_referencia=EXCLUDED.venta_referencia, notas=EXCLUDED.notas,
        visitado_en=CASE WHEN EXCLUDED.resultado='pendiente' THEN NULL ELSE NOW() END, actualizado_en=NOW()`,
-    rutaId, prospectoId, Number(orden[0]?.orden || 0), resultado, venta, ventaOrigen, ventaReferencia,
+    rutaId, prospectoId, Number(orden[0]?.orden || 0), resultado, ventaValidada, ventaOrigen, ventaReferencia,
     String(body.notas || "").trim().slice(0, 1500) || null
   );
   return NextResponse.json({ ok: true });

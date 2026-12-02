@@ -1,0 +1,231 @@
+# AppVentas — guía de arquitectura, funcionamiento y auditoría
+
+> Documento de referencia para futuras conversaciones y trabajo técnico. Describe lo que se observó en el código de la rama `main` durante la auditoría del 2 de diciembre de 2026. No reemplaza pruebas en producción ni inspección de datos reales.
+
+## 1. Alcance y nivel de certeza
+
+Se revisaron el esquema Prisma, el esquema SQL complementario, las páginas principales de tienda y administración, APIs de productos/precios/cotizador/pedidos/pagos, servicios de negocio y el inventario de rutas.
+
+Inventario de `main` en el momento de la revisión:
+- 62 páginas administrativas (incluidas subpáginas).
+- 10 páginas de tienda/checkout.
+- 154 route handlers de API.
+- 32 archivos de servicios de negocio (incluidos tests).
+- Aplicación Next.js con TypeScript, Prisma y PostgreSQL.
+
+**Límite:** no se inspeccionó la base productiva ni sus registros, secretos, configuración real de Vercel, ni se ejecutó el sistema en navegador. Los hallazgos describen código y contratos observados; los valores reales y los flujos externos requieren pruebas controladas.
+
+## 2. Mapa funcional del sistema
+
+### Catálogo y productos
+- Administración de productos, variantes, SKU, stock, imágenes, categorías, destacados e importación.
+- Producto y variante son entidades distintas.
+- Prisma `Product` contiene datos generales; `ProductVariant` contiene nombre de variante, SKU, precio y stock.
+- APIs: `/api/productos`, `/api/productos/[id]`, `/api/variantes`, categorías, características, fabricante, stock masivo e importación.
+- La tienda lista productos activos y variantes activas. El listado ordena variantes por precio ascendente.
+- La ficha de producto permite seleccionar variante y agrega al carrito la variante seleccionada.
+
+### Costos y precios (módulo central)
+Hay dos estructuras que conviven:
+
+1. **Precio operativo de la variante — Prisma `product_variants.price`**
+   - Es el precio leído por la tienda pública.
+   - También se usa para validación de carrito, creación de órdenes y repetición de pedidos.
+   - El precio se guarda en el ítem de la orden como `unitPrice`, dejando una fotografía histórica del precio cobrado.
+   - El catálogo PDF consulta `/api/productos` y toma `variants[0].price` (primera variante, ordenada ascendentemente). La tienda pública muestra el precio mínimo entre variantes en la tarjeta y el precio de la variante elegida en la ficha.
+   - Por eso catálogo y tienda usan la misma fuente operativa de precio, aunque la presentación de productos con varias variantes no es idéntica.
+
+2. **Ficha de costos y precios por segmento — SQL `product_pricing`**
+   - Una fila por producto, no por variante.
+   - Campos: `costo`, `precio_minorista`, `precio_mayorista`, `precio_distribuidor`, indicadores de precio manual, `precios_medios_pago`, `updated_at`.
+   - La administra `PricingPanel` en la edición de producto, mediante `/api/productos/[id]/precio`.
+   - El historial está en `price_history`.
+   - Configuración global en `catalog_config`, clave `pricing_config`: márgenes por segmento y recargos por medio de pago.
+   - Defaults observados en API: recargo sobre costo minorista 45%, mayorista 25%, distribuidor 15%; medios de pago configurados individualmente.
+   - El panel calcula precios sugeridos como costo × (1 + recargo/margen configurado). Permite fijar precios manuales y volver a automático.
+   - El indicador visual de rentabilidad del panel calcula ganancia como precio menos costo y porcentaje sobre precio de venta; no es el mismo concepto matemático que el recargo sobre costo usado para sugerir el precio.
+
+**Importante:** `product_pricing` no es actualmente la fuente directa de lectura de la tienda pública. Es una ficha de costo/precios por segmento separada del precio de variante. Existen acciones masivas que copian valores entre ambas estructuras, descritas en la sección 4.
+
+### Fabricantes y abastecimiento
+- Tablas SQL `fabricantes` y `producto_fabricante`.
+- Un producto puede asociarse a un fabricante, con costo de proveedor y código de proveedor.
+- Fabricante tiene reglas configurables: margen, descuento B2B, recargo de medios de pago y moneda.
+- El cotizador usa fabricante y descuento B2B como dato complementario.
+- El costo usado por el cotizador prioriza `product_pricing.costo`; si no existe, usa `producto_fabricante.costo_proveedor`.
+
+### Cotizador y ventas fuera de la tienda
+- El cotizador busca productos y calcula presupuestos en el servidor mediante `cotizador.service.ts`.
+- Canales observados: minorista y mayorista.
+- Minorista toma el precio operativo que devuelve el servicio de productos.
+- Mayorista toma `precio_mayorista`; si no está cargado, puede aplicar el descuento B2B del fabricante al precio minorista.
+- Aplica recargo por medio de pago y un margen piso de 15% sobre costo (el servicio puede elevar el precio base para respetarlo).
+- Admite ajuste manual por ítem y descuento global.
+- Guarda presupuestos en tabla SQL `presupuestos`, genera PDF y texto de envío.
+- Las ventas por mostrador, WhatsApp, Instagram y mayorista pueden registrarse fuera de la web en tabla SQL `ventas`; presupuestos aceptados se pueden convertir en venta de forma idempotente.
+
+### Tienda, carrito, checkout y pagos
+- El carrito del navegador conserva variantes y precios para la experiencia, pero el servidor vuelve a consultar variante, precio y stock al crear la orden.
+- `POST /api/ordenes` consolida renglones repetidos, valida variantes, calcula importes desde base de datos y valida envío/cupones/referidos.
+- Las órdenes web se guardan en Prisma (`orders`, `order_items`); transacciones en `transactions`.
+- Preferencias de Mercado Pago se generan en `/api/pagos/preferencia`, con validación de titular o token HMAC para invitado e idempotencia/reutilización de preferencia.
+- Webhook `/api/pagos/webhook`: valida firma, consulta el pago real a Mercado Pago, valida moneda e importe y actualiza transacción/orden y stock en transacción.
+- El modelo de orden registra `userId` o `guestEmail`; los pedidos mayoristas se vinculan al email de sesión de cliente en el flujo observado.
+- Envíos se administran mediante `shipping_options`; la orden recupera el precio desde la base, no desde el navegador.
+
+### Mayoristas
+- Portal con registro, login, sesión de cliente, historial y repetición de pedidos.
+- El registro genera solicitud pendiente y notifica al administrador por Telegram.
+- El middleware protege las rutas privadas del portal.
+- El endpoint de pedidos mayoristas exige sesión aprobada.
+- Hay configuración global de tienda `modoMayorista` y `pedidoMinimo`.
+- Existe módulo de tiers de precio mayorista por cantidad o monto en `precio_tiers`.
+- En el endpoint de órdenes revisado, los tiers se aplican al canal minorista, mientras que para mayorista se desactivan; el importe base mayorista sigue tomando `product_variants.price`.
+- La repetición de pedido mayorista también reconstruye el importe desde `product_variants.price`.
+
+### Catálogos
+- `/admin/catalogos` es un generador configurable para Argentina y USA.
+- Incluye identidad comercial, selección/orden de productos, opciones de precio, código, stock, portada, colores, estilos grid/premium, aclaraciones y vista previa.
+- Exporta PDF, permite imprimir y descargar HTML estático.
+- Puede subir el PDF a Cloudinary y configurarlo como archivo que utiliza el bot de WhatsApp.
+- El catálogo no es hoy una tienda web independiente: el botón HTML exporta un archivo, no crea una URL dinámica administrable.
+- El generador calcula un precio mayorista estimado a partir de un descuento porcentual predeterminado (20%) o de un precio personalizado guardado en la configuración del catálogo. No consulta directamente `product_pricing.precio_mayorista`.
+- Para el precio minorista toma el precio de la primera variante del producto; el listado público muestra el mínimo de las variantes y la ficha muestra la variante seleccionada. Revisar esta diferencia cuando un producto tenga variantes con precios distintos.
+
+### CRM, marketing y captación
+- Captación de prospectos, enriquecimiento, deduplicación, scoring, perfiles, métricas y abordajes.
+- Bandeja, pipeline de ventas, seguimiento de prospectos/presupuestos, rutas comerciales, postventa, referidos y newsletter.
+- Meta Ads, campañas, métricas, herramientas de contenido, videos/reels e inteligencia de mercado/competidores.
+- Captación social tiene estados e intención; el código observado explicita que no se debe enviar mensaje privado cuando no existe permiso de contacto.
+- El pipeline WhatsApp maneja etapas como nuevo, calificado, presentado, negociación, ganado y perdido.
+
+### Operaciones, administración e IA
+- Depósito/preparación de pedidos, envíos, aclaraciones, cupones, virolas y productos personalizados.
+- Dashboard reúne órdenes pendientes, depósito, conversaciones, prospectos, alertas de stock e ingresos del mes.
+- Analytics informa ingresos aprobados, órdenes, ticket, conversión, productos principales y abandono de carrito.
+- Finanzas combina transacciones aprobadas de la tienda y ventas registradas fuera de la web.
+- Sistema de agentes/IA con configuración, ejecución, aprobaciones, decisiones, bitácora, gasto y memoria.
+- WhatsApp y Telegram cuentan con configuración, webhooks, historial, plantillas y notificaciones.
+- Los cron handlers automatizan tareas como agentes, briefing, carritos abandonados, cupones, suscripciones y pendientes de WhatsApp.
+
+## 3. Flujos de datos principales
+
+### Alta/edición de producto
+Producto y variantes se mantienen en Prisma. El panel de edición permite editar datos generales, fotos, variantes, stock y precio operativo de cada variante. En la misma pantalla se monta `PricingPanel` para costo y precios por segmento y `FabricantePanel` para proveedor.
+
+### Actualización de costo y precios
+1. Usuario carga costo en `PricingPanel`.
+2. Se leen márgenes/recargos desde `/api/precio-config`.
+3. Se calculan sugerencias minorista/mayorista/distribuidor.
+4. Se guarda en `product_pricing` y se registran cambios de los campos de precio/costo en `price_history`.
+5. La escritura de esta ficha no sincroniza por sí sola el precio de las variantes.
+
+### Precio de tienda y catálogo PDF
+- Tienda: lee `product_variants.price`.
+- Carrito: contiene un precio de presentación, pero validación/orden reconsulta la variante.
+- Catálogo PDF: lee `/api/productos`, que incluye variantes ordenadas por `price`, y usa el precio de la primera.
+- Por tanto, los tres están conectados a la misma fuente operativa de precio por variante; la ficha `product_pricing` es una estructura adicional de costo/precios de referencia que requiere sincronización explícita.
+
+## 4. Hallazgos y riesgos a tratar
+
+### P0 — Separación de precio minorista y mayorista
+Hay dos endpoints administrativos que escriben masivamente en `product_variants.price`:
+- `POST /api/productos/aplicar-mayorista`: copia `product_pricing.precio_mayorista` a todas las variantes del producto.
+- `POST /api/productos/recalcular-minorista`: calcula `precio_minorista` desde `precio_mayorista` y además copia el resultado a `product_variants.price` para las variantes.
+
+Eso cambia el precio que leen la tienda pública, el carrito, las órdenes y el catálogo PDF. No hay un precio operativo distinto por tipo de cliente en las lecturas públicas revisadas. El flag global `modoMayorista` afecta elementos de interfaz, pero no sustituye una resolución de precio por cliente en API.
+
+### P0 — Fuente de precio no unificada
+Conviven precio por variante en Prisma y precios por producto en `product_pricing`. Cotizador, catálogo, tienda y acciones masivas no resuelven todos el precio de la misma manera. Antes de automatizar cambios comerciales hay que definir una regla única y explícita.
+
+### P1 — Modelo por producto frente a variantes
+`product_pricing` guarda un costo y tres precios por producto; `product_variants` guarda un precio por variante. Si variantes tienen costos o precios distintos, la ficha por producto no alcanza para representarlos correctamente. Confirmar si el negocio necesita costo/precio por variante o si todos comparten la misma base.
+
+### P1 — Catálogo mayorista
+El catálogo mayorista usa un descuento predeterminado o precios custom, en vez de leer el precio mayorista calculado/cargado en la ficha de costos. Puede producir diferencias respecto del cotizador y el precio mayorista que se comunica por otros canales.
+
+### P1 — Mínimo de compra mayorista
+Hay configuración de pedido mínimo y tiers por cantidad/monto, pero en el endpoint de creación de orden revisado no se observó validación del mínimo de 10 unidades acordado. El mínimo debe validarse en backend al confirmar el pedido, contando unidades mixtas, y no confiar en el frontend.
+
+### P1 — Consistencia de cotizador
+El cotizador aplica un margen piso del 15%, recargo de medios de pago y reglas B2B del fabricante. El guardado del presupuesto conserva el precio aplicado en el JSON de ítems. Hay que revisar las reglas de descuento global y asegurar que no perforen el piso de margen: el servicio aplica el piso antes del descuento global.
+
+### P1 — Analytics/finanzas
+El servicio financiero combina transacciones web y ventas offline, pero algunas métricas del dashboard/analytics usan únicamente órdenes/transacciones web. Evitar comparar indicadores de pantallas distintas como si compartieran idéntica cobertura.
+
+### P2 — Experiencia y UI
+- El panel admin tiene muchas secciones y subrutas; conviene priorizar navegación y búsqueda de acciones.
+- El generador de catálogos funciona en escritorio y usa pestañas en móvil para configuración/productos/vista previa; conviene revisar su recorrido táctil y la vista previa.
+- Tienda pública tiene grilla responsive de dos columnas en móvil, búsqueda, filtros, orden y ficha con selección de variantes.
+- Esta auditoría fue estática; no se declara validación visual real en dispositivos ni auditoría de accesibilidad completa.
+
+## 5. Decisiones comerciales confirmadas (no cambiar sin nueva indicación)
+- Precio minorista y precio mayorista deben existir en paralelo.
+- Mínimo mayorista: 10 unidades surtidas en total; se pueden combinar productos y variantes.
+- No aplicar descuentos extra automáticos por volumen por ahora; los pedidos mayores pueden cotizarse manualmente tras revisar margen.
+- No exponer precios mayoristas a compradores minoristas.
+- El catálogo PDF debe mantenerse como formato útil; la publicación web dinámica puede convivir como canal principal.
+- La regla comercial acordada debe respetar márgenes estrechos; no inventar porcentajes ni rebajas.
+
+## 6. Orden recomendado de trabajo
+
+1. Mapear exactamente qué pantalla/API escribe cada precio y quién lo consume.
+2. Definir el nivel de costo/precio: producto o variante.
+3. Diseñar el servicio único de resolución de precio por canal/cliente.
+4. Corregir lecturas y escrituras para que tienda, catálogo, carrito, orden, cotizador y portal utilicen esa regla.
+5. Incorporar validación de mínimo mayorista de 10 unidades surtidas en backend.
+6. Corregir catálogo mayorista para que lea precio mayorista real; retirar el descuento fijo de 20% como sustituto.
+7. Agregar pruebas unitarias/integración para precios, variantes, descuentos, mínimo, stock y permisos.
+8. Hacer auditoría visual navegando las pantallas en escritorio y móvil; esta etapa no se considera completada por la revisión estática.
+
+## 7. Archivos de referencia revisados
+
+- `prisma/schema.prisma`
+- `src/lib/db/schema.ts`
+- `src/components/admin/PricingPanel.tsx`
+- `src/lib/services/pricing.service.ts`
+- `src/lib/services/cotizador.service.ts`
+- `src/lib/services/finanzas.service.ts`
+- `src/lib/services/dashboard.service.ts`
+- `src/lib/services/ventas.service.ts`
+- `src/app/api/productos/[id]/precio/route.ts`
+- `src/app/api/productos/costos/route.ts`
+- `src/app/api/productos/recalcular-minorista/route.ts`
+- `src/app/api/productos/aplicar-mayorista/route.ts`
+- `src/app/api/productos/route.ts`
+- `src/app/api/productos/[id]/route.ts`
+- `src/app/api/cotizador/productos/route.ts`
+- `src/app/api/cotizador/calcular/route.ts`
+- `src/app/api/ordenes/route.ts`
+- `src/app/api/carrito/validar/route.ts`
+- `src/app/api/pagos/preferencia/route.ts`
+- `src/app/api/pagos/webhook/route.ts`
+- `src/app/api/mayorista/tiers/route.ts`
+- `src/app/api/portal/pedidos/route.ts`
+- `src/app/api/store-config/route.ts`
+- `src/app/api/precio-config/route.ts`
+- `src/app/api/catalogos/route.ts`
+- `src/app/api/analytics/route.ts`
+- `src/app/api/ventas/route.ts`
+- `src/app/api/fabricantes/route.ts`
+- `src/app/api/whatsapp/catalogo/route.ts`
+- `src/middleware.ts`
+- `src/components/store/ProductCard.tsx`
+- `src/components/store/CatalogoControls.tsx`
+- `src/components/layout/Navbar.tsx`
+- `src/app/(store)/productos/page.tsx`
+- `src/app/(store)/producto/[slug]/page.tsx`
+- `src/app/(admin)/admin/catalogos/page.tsx`
+- `src/app/(admin)/admin/productos/page.tsx`
+- `src/app/(admin)/admin/productos/[id]/editar/page.tsx`
+- `src/app/(admin)/admin/fabricantes/page.tsx`
+- `src/app/(admin)/admin/cotizador/page.tsx`
+- `src/app/(admin)/admin/ventas/page.tsx`
+- `src/app/(admin)/admin/pipeline/page.tsx`
+- `src/app/(admin)/admin/postventa/page.tsx`
+- `src/app/(admin)/admin/seguimiento/page.tsx`
+- `src/app/(admin)/admin/analytics/page.tsx`
+- `src/app/(admin)/admin/configuracion/page.tsx`
+
+## 8. Cómo usar este documento
+Antes de proponer cambios en AppVentas, leer esta guía y después comprobar el código actual de los archivos involucrados. Este documento es un mapa de contexto, no sustituye revisar la rama/commit vigente: debe actualizarse cuando cambien modelos, rutas o reglas comerciales.

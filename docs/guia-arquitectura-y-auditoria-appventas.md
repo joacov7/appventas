@@ -285,3 +285,62 @@ No ejecutar ni automatizar las dos acciones masivas actuales hasta definir expl�
 - catálogo y cotizador coherentes con el mismo resolvedor de precios.
 
 Esta profundización se basa en lectura estática de los archivos `PricingPanel.tsx`, `productos/[id]/editar/page.tsx`, `configuracion/page.tsx`, `precio-config/route.ts`, `productos/[id]/precio/route.ts`, `productos/recalcular-minorista/route.ts`, `productos/aplicar-mayorista/route.ts`, `pricing.service.ts` y `cotizador.service.ts`. No se ejecutaron acciones en la base productiva ni se alteraron precios.
+
+
+## 10. Segunda pasada de auditoría: seguridad de APIs y ciclo de órdenes (2 de diciembre de 2026)
+
+Esta sección agrega verificaciones puntuales realizadas sobre el código disponible en la rama por defecto al momento de esta pasada. No se ejecutaron pruebas ni operaciones contra la base productiva.
+
+### Hallazgos confirmados
+
+#### P0 — Endpoint de costos sin autenticación
+- GET /api/productos/[id]/precio no llama a isAdmin(), isAuth() ni otro control de sesión.
+- Devuelve product_pricing completo y hasta 20 registros de price_history.
+- La respuesta incluye costo, precios minorista/mayorista/distribuidor, flags manuales y cambios históricos.
+- El POST sí exige administrador, pero eso no protege la lectura.
+- Acción requerida: exigir rol administrador en GET y responder 401/403 antes de consultar la tabla. No exponer costo a clientes ni visitantes.
+
+#### P0 — Stock mayorista no validado al crear la orden
+- En POST /api/ordenes, la validación variant.stock < item.quantity se ejecuta solamente cuando !esMayorista.
+- El canal mayorista omite esa comprobación, aunque el webhook de pago descuenta stock para todas las órdenes aprobadas.
+- Riesgo: una orden mayorista puede crearse por una cantidad superior al stock disponible; si el pago se aprueba, el webhook intenta descontar y lanza INSUFFICIENT_STOCK, revirtiendo su transacción. Esto puede dejar un pago acreditado sin que la orden quede procesada.
+- Acción requerida: validar stock también para mayoristas y definir reserva/liberación de stock durante el ciclo de pago para evitar ventas concurrentes.
+
+#### P1 — Mínimo mayorista de 10 unidades mixtas no aplicado en backend
+- El endpoint consolida renglones repetidos por variante y calcula totalQty.
+- No se encontró una condición que rechace pedidos mayoristas con menos de 10 unidades.
+- La regla acordada es 10 unidades totales, combinando productos y variantes.
+- Acción requerida: validar totalQty >= 10 cuando canal === "mayorista", después de consolidar renglones y antes de crear la orden. No confiar en la interfaz.
+
+#### P1 — No hay reserva de stock al crear una orden web
+- La creación de la orden consulta stock antes de abrir la transacción que crea la orden, pero no decrementa ni reserva unidades.
+- El descuento se intenta al aprobar el pago en el webhook mediante UPDATE condicional (stock >= quantity), dentro de una transacción.
+- El UPDATE condicional evita stock negativo, pero no garantiza disponibilidad para el comprador que ya pagó.
+- Acción requerida: implementar una reserva con vencimiento/idempotencia al crear la orden y liberar al cancelar/expirar; o definir un mecanismo equivalente que impida cobrar órdenes que ya no pueden cumplirse.
+
+#### P1 — Precio operativo y ficha de precios siguen desacoplados
+- GET /api/productos/[id]/precio sirve el panel administrativo, pero el POST actualiza solamente product_pricing.
+- POST /api/productos/aplicar-mayorista copia precio_mayorista a todas las variantes.
+- POST /api/productos/recalcular-minorista calcula minorista desde mayorista y copia el resultado a todas las variantes.
+- Ambas acciones requieren administrador, pero pueden destruir diferencias de precio por variante y cambiar el precio que ve la tienda.
+- Acción requerida: mantener estas acciones deshabilitadas operativamente hasta que exista una resolución única de precios por canal y variante, con vista previa, confirmación y registro de auditoría.
+
+### Controles positivos verificados
+
+- POST /api/productos/[id]/precio, los cambios de configuración de precios y las dos acciones masivas revisadas sí verifican rol administrador.
+- middleware.ts protege las páginas /admin/* y el portal /portal/*; las APIs no quedan protegidas automáticamente por ese middleware y deben revisarse individualmente.
+- El webhook de Mercado Pago valida firma HMAC (falla cerrado en producción si falta MP_WEBHOOK_SECRET), consulta el pago a Mercado Pago, comprueba ARS e importe para pagos aprobados y serializa el procesamiento por orden con bloqueo de fila.
+- El webhook descuenta stock con una actualización condicional dentro de una transacción y evita stock negativo. Esto no sustituye la reserva previa, por el riesgo descrito arriba.
+- package.json define scripts test (Vitest), smoke (config separada) y build; esta pasada no ejecutó esos comandos.
+
+### Alcance pendiente para declarar la auditoría integral completa
+
+1. Inventario sistemático de los 154 route handlers: autenticación, autorización por rol/propiedad, validación Zod, rate limiting, exposición de datos y tratamiento de errores.
+2. Revisión de webhooks e integraciones externas (WhatsApp/Meta, Resend, Cloudinary, scraping, cron y proveedores IA), incluidos secretos, autenticación, reintentos y límites.
+3. Revisión de privacidad y protección de datos personales en prospectos, clientes, conversaciones, analytics y memoria de agentes.
+4. Revisión de SQL raw, ensureSchema, migraciones, índices, constraints y compatibilidad con Neon/pooler.
+5. Ejecución de tests, lint, typecheck y build en un entorno controlado; pruebas de integración para concurrencia de stock, cupones, pagos, referidos y permisos.
+6. Auditoría visual y funcional de tienda, checkout, portal mayorista y administración en escritorio y móvil.
+7. Revisión de configuración de Vercel, variables de entorno, cron schedules y estado real de despliegues, sin revelar ni copiar secretos.
+
+Estado: auditoría ampliada, no integral cerrada. Los hallazgos P0/P1 anteriores deben resolverse antes de considerar confiables los flujos de precios y checkout. No se modificó código de aplicación, no se alteró la base de datos y no se hizo deploy.

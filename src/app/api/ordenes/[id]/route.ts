@@ -49,10 +49,17 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       await ensureSchema("deposito", "ordenes");
       const order = await prisma.$transaction(async (tx) => {
         const current: any[] = await tx.$queryRawUnsafe(
-          "SELECT id, status FROM orders WHERE id = $1 FOR UPDATE",
+          "SELECT id, status, channel FROM orders WHERE id = $1 FOR UPDATE",
           id
         );
         if (!current.length) throw new Error("ORDER_NOT_FOUND");
+        if (current[0].channel === "mayorista") {
+          const pagos: any[] = await tx.$queryRawUnsafe(
+            "SELECT COUNT(*)::int AS cantidad FROM wholesale_manual_payments WHERE order_id = $1 AND status = 'CONFIRMED'",
+            id
+          );
+          if (Number(pagos[0]?.cantidad ?? 0) > 0) throw new Error("WHOLESALE_PAYMENTS_MUST_BE_VOIDED");
+        }
         const updated = await tx.order.update({ where: { id }, data: { status } });
         // Sólo se liberan reservas que aún no se convirtieron en salida física.
         // Las reservas CONSUMED representan mercadería ya despachada.
@@ -80,6 +87,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     }
     if (error instanceof Error && error.message === "ORDER_NOT_FOUND") {
       return NextResponse.json({ error: "Orden no encontrada" }, { status: 404 });
+    }
+    if (error instanceof Error && error.message === "WHOLESALE_PAYMENTS_MUST_BE_VOIDED") {
+      return NextResponse.json({ error: "Antes de cancelar o reembolsar, anulá los cobros mayoristas confirmados con su motivo y trazabilidad." }, { status: 409 });
     }
     return NextResponse.json({ error: "Error al actualizar orden" }, { status: 500 });
   }

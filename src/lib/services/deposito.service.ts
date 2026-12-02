@@ -66,6 +66,7 @@ export interface Preparacion {
   items: ItemPrep[];
   completo: boolean;
   hayFaltante: boolean;
+  liquidacion?: { subtotal: number; envio: number; total: number; moneda: string; estado: string } | null;
 }
 
 export async function iniciarPreparacion(orderId: string, armador: string): Promise<void> {
@@ -189,6 +190,10 @@ export async function getPreparacion(orderId: string): Promise<Preparacion | nul
   const completo = items.every((i) => i.controlado + i.faltante === i.pedido);
   const hayFaltante = items.some((i) => i.faltante > 0);
   const dir: any = ord.shippingAddress ?? {};
+  const liquidaciones: any[] = await (prisma as any).$queryRawUnsafe(
+    "SELECT subtotal::float, shipping_cost::float AS envio, total::float, currency AS moneda, status AS estado FROM wholesale_order_settlements WHERE order_id = $1",
+    orderId
+  );
 
   return {
     order_id: ord.id,
@@ -201,6 +206,13 @@ export async function getPreparacion(orderId: string): Promise<Preparacion | nul
     items,
     completo,
     hayFaltante,
+    liquidacion: liquidaciones[0] ? {
+      subtotal: Number(liquidaciones[0].subtotal),
+      envio: Number(liquidaciones[0].envio),
+      total: Number(liquidaciones[0].total),
+      moneda: liquidaciones[0].moneda,
+      estado: liquidaciones[0].estado,
+    } : null,
   };
 }
 
@@ -260,6 +272,14 @@ export async function actualizarItem(
 export async function cerrarPreparacion(orderId: string): Promise<{ ok: boolean; estado?: string; error?: string }> {
   await ensureSchema("deposito", "ordenes");
   return prisma.$transaction(async (tx) => {
+    const orderRows: any[] = await tx.$queryRawUnsafe(
+      'SELECT id, channel, "shippingCost" AS shipping_cost FROM orders WHERE id = $1 FOR UPDATE',
+      orderId
+    );
+    if (!orderRows.length) return { ok: false, error: "Pedido no encontrado" };
+    if (["CANCELLED", "REFUNDED", "SHIPPED", "DELIVERED"].includes(String((await tx.$queryRawUnsafe<any[]>("SELECT status FROM orders WHERE id = $1", orderId))[0]?.status))) {
+      return { ok: false, error: "El pedido está cancelado o finalizado" };
+    }
     const prep: any[] = await tx.$queryRawUnsafe(
       "SELECT estado FROM pedido_preparacion WHERE order_id = $1 FOR UPDATE",
       orderId
@@ -301,6 +321,54 @@ export async function cerrarPreparacion(orderId: string): Promise<{ ok: boolean;
 
     const hayFaltante = rows.some((r) => Number(r.faltante) > 0);
     const estado = hayFaltante ? "con_faltante" : "listo";
+
+    if (orderRows[0].channel === "mayorista") {
+      const lineRows: any[] = await tx.$queryRawUnsafe(`
+        SELECT oi.id AS order_item_id, oi."variantId" AS variant_id,
+               oi."productId" AS product_id, oi."unitPrice"::numeric AS unit_price,
+               oi.quantity AS quantity_ordered,
+               COALESCE(pi.controlado, 0)::int AS quantity_prepared,
+               COALESCE(pi.faltante, 0)::int AS quantity_missing,
+               (COALESCE(pi.controlado, 0)::numeric * oi."unitPrice"::numeric) AS line_total
+          FROM order_items oi
+          LEFT JOIN pedido_preparacion_item pi
+            ON pi.order_item_id = oi.id AND pi.order_id = oi."orderId"
+         WHERE oi."orderId" = $1
+         ORDER BY oi.id
+      `, orderId);
+      const subtotal = lineRows.reduce((sum, line) => sum + Number(line.line_total), 0);
+      const roundedSubtotal = Math.round((subtotal + Number.EPSILON) * 100) / 100;
+      const shippingCost = Number(orderRows[0].shipping_cost ?? 0);
+      const total = Math.round((roundedSubtotal + shippingCost + Number.EPSILON) * 100) / 100;
+      const snapshot = lineRows.map((line) => ({
+        orderItemId: line.order_item_id,
+        variantId: line.variant_id,
+        productId: line.product_id,
+        ordered: Number(line.quantity_ordered),
+        prepared: Number(line.quantity_prepared),
+        missing: Number(line.quantity_missing),
+        unitPrice: Number(line.unit_price),
+        subtotal: Math.round((Number(line.line_total) + Number.EPSILON) * 100) / 100,
+      }));
+      await tx.$executeRawUnsafe(`
+        INSERT INTO wholesale_order_settlements
+          (order_id, subtotal, shipping_cost, total, currency, lines, status, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, 'ARS', $5::jsonb, 'PENDING', now(), now())
+        ON CONFLICT (order_id) DO NOTHING
+      `, orderId, roundedSubtotal, shippingCost, total, JSON.stringify(snapshot));
+      const saved: any[] = await tx.$queryRawUnsafe(
+        "SELECT subtotal::numeric AS subtotal, shipping_cost::numeric AS shipping_cost, total::numeric AS total FROM wholesale_order_settlements WHERE order_id = $1 FOR UPDATE",
+        orderId
+      );
+      if (!saved.length) return { ok: false, error: "No se pudo guardar la liquidación final" };
+      // El webhook de pago valida contra orders.total: sincronizar el total final
+      // dentro de esta misma transacción y conservar el snapshot inmutable.
+      await tx.$executeRawUnsafe(
+        'UPDATE orders SET subtotal = $2, total = $3, "updatedAt" = now() WHERE id = $1',
+        orderId, saved[0].subtotal, saved[0].total
+      );
+    }
+
     await tx.$executeRawUnsafe(
       "UPDATE pedido_preparacion SET estado = $2, cerrado_en = now(), updated_at = now() WHERE order_id = $1",
       orderId,

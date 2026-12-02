@@ -699,7 +699,7 @@ const DDL: Record<Ambito, string[]> = {
     `CREATE INDEX IF NOT EXISTS idx_stock_reservations_variant_status ON stock_reservations(variant_id, status)`,
     `CREATE INDEX IF NOT EXISTS idx_stock_reservations_order_status ON stock_reservations(order_id, status)`,
     `CREATE TABLE IF NOT EXISTS wholesale_order_settlements (
-      order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+      order_id TEXT PRIMARY KEY,
       subtotal NUMERIC(12,2) NOT NULL,
       shipping_cost NUMERIC(12,2) NOT NULL DEFAULT 0,
       total NUMERIC(12,2) NOT NULL,

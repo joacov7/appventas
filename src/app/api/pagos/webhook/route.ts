@@ -89,6 +89,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
+    // Mercado Pago pertenece exclusivamente al canal minorista.
+    // Ignorar cualquier pago dirigido a una orden mayorista sin mutar su estado.
+    if (order.channel === "mayorista") {
+      console.warn("[WEBHOOK] Pago MP ignorado para orden mayorista", { paymentId, externalRef });
+      return NextResponse.json({ received: true, ignored: true });
+    }
+
     // Validar el importe antes de aprobar la orden o descontar stock.
     if (mpStatus === "approved") {
       if (payment.currency_id !== "ARS") {
@@ -228,27 +235,6 @@ export async function POST(req: NextRequest) {
         where: { id: externalRef },
         data: { status: orderStatus },
       });
-
-      if (transactionStatus === "APPROVED" && lockedOrder[0].channel === "mayorista") {
-        const settlement: any[] = await tx.$queryRawUnsafe(
-          "SELECT total FROM wholesale_order_settlements WHERE order_id = $1 FOR UPDATE",
-          externalRef
-        );
-        if (settlement.length) {
-          const paidRows: any[] = await tx.$queryRawUnsafe(
-            "SELECT COALESCE(SUM(amount), 0)::numeric AS paid FROM transactions WHERE \"orderId\" = $1 AND status = 'APPROVED'",
-            externalRef
-          );
-          const paid = Number(paidRows[0]?.paid ?? 0);
-          const total = Number(settlement[0].total);
-          const paymentState = paid >= total - 0.01 && paid <= total + 0.01
-            ? "PAID" : paid > total + 0.01 ? "OVERPAID" : "PARTIAL";
-          await tx.$executeRawUnsafe(
-            "UPDATE wholesale_order_settlements SET status = $2, updated_at = now() WHERE order_id = $1",
-            externalRef, paymentState
-          );
-        }
-      }
 
       if (orderStatus === "CANCELLED" || orderStatus === "REFUNDED") {
         await tx.$executeRawUnsafe(

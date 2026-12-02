@@ -229,6 +229,21 @@ export async function POST(req: NextRequest) {
         data: { status: orderStatus },
       });
 
+      if (orderStatus === "CANCELLED" || orderStatus === "REFUNDED") {
+        await tx.$executeRawUnsafe(
+          `UPDATE stock_reservations
+              SET status = 'RELEASED', reserved_qty = 0, released_at = now(), updated_at = now()
+            WHERE order_id = $1 AND status = 'RESERVED'`,
+          externalRef
+        );
+        await tx.$executeRawUnsafe(
+          `UPDATE pedido_preparacion
+              SET estado = 'cancelado', updated_at = now()
+            WHERE order_id = $1 AND estado <> 'despachado'`,
+          externalRef
+        );
+      }
+
       if (transactionStatus === "APPROVED") {
         // Una reserva de cupón pasa a consumida sólo cuando el pago se aprueba.
         await tx.$executeRawUnsafe(

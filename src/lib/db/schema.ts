@@ -728,6 +728,8 @@ const DDL: Record<Ambito, string[]> = {
       void_reason TEXT
     )`,
     `CREATE INDEX IF NOT EXISTS idx_wholesale_manual_payments_order ON wholesale_manual_payments(order_id, status, paid_at)`,
+    `ALTER TABLE wholesale_manual_payments ADD COLUMN IF NOT EXISTS idempotency_key TEXT`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_wholesale_manual_payments_idem ON wholesale_manual_payments(order_id, idempotency_key) WHERE idempotency_key IS NOT NULL`,
   ],
 
   // ─── Órdenes (tablas de Prisma; se crean acá por si falta `prisma db push`) ──

@@ -344,3 +344,70 @@ Esta sección agrega verificaciones puntuales realizadas sobre el código dispon
 7. Revisión de configuración de Vercel, variables de entorno, cron schedules y estado real de despliegues, sin revelar ni copiar secretos.
 
 Estado: auditoría ampliada, no integral cerrada. Los hallazgos P0/P1 anteriores deben resolverse antes de considerar confiables los flujos de precios y checkout. No se modificó código de aplicación, no se alteró la base de datos y no se hizo deploy.
+
+
+## 11. Tercera pasada: webhooks, cron y portal mayorista (2 de diciembre de 2026)
+
+Alcance: lectura estática de los route handlers de WhatsApp, crons y portal mayorista, más sus servicios directos. No se ejecutaron requests ni se enviaron mensajes.
+
+### P0 — Webhook entrante de WhatsApp sin validación de firma
+Archivo: src/app/api/whatsapp/webhook/route.ts
+- GET valida el verify token de Meta para el handshake.
+- POST procesa el body recibido sin validar X-Hub-Signature-256 contra el app secret de Meta.
+- La verificación del GET no autentica las llamadas POST posteriores.
+- El POST puede procesar mensajes y disparar respuestas salientes, transcripción de audio, alertas Telegram y recordatorios.
+- Riesgo: un tercero podría falsificar eventos entrantes y provocar actividad del bot, spam saliente o contaminación de conversaciones.
+- Acción: verificar HMAC-SHA256 sobre el body crudo con el secreto de la app Meta, comparación timing-safe y rechazo 401 ante firma ausente/inválida. Agregar pruebas para firma válida, inválida, ausente y body alterado.
+
+### P0 — Cron del Jefe sin autenticación
+Archivo: src/app/api/cron/jefe/route.ts
+- GET no recibe request ni verifica CRON_SECRET.
+- Ejecuta generación/persistencia del resumen del Jefe y puede enviar reporte por Telegram.
+- Riesgo: endpoint invocable públicamente, con consumo de recursos/IA y efectos externos repetibles.
+- Acción: exigir Authorization Bearer CRON_SECRET y fallar cerrado si no está configurado en todos los entornos desplegados.
+
+### P1 — Cron de WhatsApp pendientes permite ejecución si falta el secreto
+Archivo: src/app/api/cron/whatsapp-pendientes/route.ts
+- Si CRON_SECRET está definido, compara Authorization; si no está definido, continúa sin autenticación, incluso sin distinguir producción.
+- Acción: adoptar política fail-closed consistente con agentes y exigir secreto siempre.
+
+### P1 — Varios crons fallan abiertos fuera de producción
+Archivos: briefing, carritos-abandonados, suscripciones y cupones-reservas.
+- Si CRON_SECRET falta en producción, devuelven 503.
+- Si falta fuera de producción, permiten ejecutar la tarea sin autenticación.
+- Esto puede ser intencional para desarrollo local, pero debe controlarse por entorno y nunca habilitarse en previews accesibles públicamente.
+- Acción: exigir secreto en todos los entornos remotos; permitir bypass solo bajo condición explícita de desarrollo local.
+
+### P1 — Portal: repetición de pedidos no reutiliza el flujo de checkout
+Archivo: src/app/api/portal/pedidos/route.ts
+- GET filtra pedidos por guestEmail igual al email de la sesión mayorista.
+- POST comprueba que el pedido original pertenece al email de la sesión.
+- Crea una nueva orden directamente con product_variants.price, sin reutilizar POST /api/ordenes.
+- No valida stock disponible, mínimo mayorista de 10 unidades, precio mayorista vigente desde product_pricing, estado/actividad de las variantes, ni reserva de stock.
+- No crea preferencia de pago ni valida condiciones de entrega; genera una orden que parece lista para preparación.
+- Riesgo: repetir pedidos puede generar órdenes sin disponibilidad y con precio/canal incorrectos.
+- Acción: extraer un servicio común de creación de órdenes que aplique resolución de precio por canal, stock, mínimo de compra, condiciones comerciales y estado de pago; usarlo tanto en checkout como en repetición.
+
+### P1 — Login/registro mayorista sin limitación de intentos visible
+Archivos: src/app/api/portal/login/route.ts y registro/route.ts; servicio clientes.service.ts.
+- Login recibe JSON directamente, consulta por email y verifica contraseña; no se encontró rate limiting ni demora progresiva en este flujo.
+- Registro valida email con regex simple y contraseña mínima de 6 caracteres en el servicio, pero no se encontró rate limiting, schema Zod de payload ni límites de longitud para nombre/empresa/teléfono.
+- La respuesta de login usa mensaje genérico para credenciales incorrectas, punto positivo.
+- Acción: rate limit por IP + email normalizado, límites de tamaño, schema validado y contraseña con política más robusta. Mantener aprobación manual para habilitar la cuenta.
+
+### P1 — Cron de carrito y reposición: envío y marcado no atómicos
+Archivos: cron/carritos-abandonados y cron/suscripciones.
+- Ambos consultan filas elegibles, envían email y después actualizan estado/fecha.
+- No se observó claim/lock transaccional previo al envío ni una clave de idempotencia por evento.
+- Dos ejecuciones simultáneas pueden seleccionar la misma fila y enviar mensajes duplicados antes de marcarla.
+- Acción: reclamar filas atómicamente con estado intermedio/lease o SKIP LOCKED, registrar idempotency key y marcar resultado; reintentar fallos sin duplicar envíos exitosos.
+
+### Controles positivos verificados
+- Portal middleware exige cookie de cliente y rol cliente para páginas no públicas.
+- GET de pedidos requiere sesión y filtra por email; POST de repetición comprueba propiedad del pedido original.
+- El registro mayorista crea cuentas pendientes; el servicio no habilita automáticamente la cuenta.
+- Las APIs de ventas y pipeline revisadas exigen isAdmin().
+- Cron de agentes y los crons briefing/carritos/suscripciones/cupones-reservas verifican Bearer CRON_SECRET cuando está configurado; los casos sin secreto se detallan arriba.
+
+### Estado de esta pasada
+Se agregan 7 hallazgos concretos de seguridad/operación (2 P0 y 5 P1). El inventario global de 154 route handlers sigue pendiente; esta muestra no permite afirmar que las demás APIs estén protegidas o desprotegidas.

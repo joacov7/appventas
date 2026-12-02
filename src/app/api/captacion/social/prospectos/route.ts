@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
 import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { ensureSchema } from "@/lib/db/schema";
@@ -56,5 +57,33 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error("[captacion-social-list]", error instanceof Error ? error.message : "unknown error");
     return NextResponse.json({ error: "No se pudo consultar la bandeja social." }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  if (!(await isAdmin())) return NextResponse.json({ error: "Sin autorización" }, { status: 401 });
+  try {
+    const body = await req.json();
+    const id = typeof body.id === "string" ? body.id.trim() : "";
+    const status = typeof body.status === "string" ? body.status : "";
+    if (!id || !ENUMS.status.includes(status as (typeof ENUMS.status)[number])) {
+      return NextResponse.json({ error: "Prospecto o estado inválido." }, { status: 400 });
+    }
+    await ensureSchema("captacion");
+    const rows: any[] = await (prisma as any).$queryRawUnsafe(
+      `UPDATE social_prospects SET status = $2, "updatedAt" = NOW()
+       WHERE id = $1 RETURNING id, status`,
+      id, status
+    );
+    if (!rows.length) return NextResponse.json({ error: "Prospecto no encontrado." }, { status: 404 });
+    await (prisma as any).$executeRawUnsafe(
+      `INSERT INTO social_prospect_events (id, "prospectId", type, note, "createdAt")
+       VALUES ($1,$2,'STATUS_CHANGED',$3,NOW())`,
+      randomUUID(), id, `Estado actualizado a ${status}`
+    );
+    return NextResponse.json({ ok: true, item: rows[0] });
+  } catch (error) {
+    console.error("[captacion-social-update]", error instanceof Error ? error.message : "unknown error");
+    return NextResponse.json({ error: "No se pudo actualizar el prospecto." }, { status: 500 });
   }
 }

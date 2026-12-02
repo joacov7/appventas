@@ -324,6 +324,7 @@ const DDL: Record<Ambito, string[]> = {
       "updatedAt" TIMESTAMP(3) NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS social_capture_sources_platform_active_idx ON social_capture_sources(platform, active)`,
+    `ALTER TABLE social_capture_sources ADD COLUMN IF NOT EXISTS input JSONB NOT NULL DEFAULT '{}'`,
     `CREATE TABLE IF NOT EXISTS social_capture_runs (
       id TEXT PRIMARY KEY,
       "sourceId" TEXT REFERENCES social_capture_sources(id) ON DELETE SET NULL,

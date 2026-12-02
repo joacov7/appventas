@@ -251,6 +251,14 @@ export async function POST(req: NextRequest) {
         include: { items: true },
       });
 
+      // Persistir el canal en la orden para que inventario y depósito no dependan
+      // de un dato enviado por el navegador en acciones posteriores.
+      await tx.$executeRawUnsafe(
+        `UPDATE orders SET channel = $2 WHERE id = $1`,
+        created.id,
+        esMayorista ? "mayorista" : "minorista"
+      );
+
       if (validatedReferralCode) {
         await tx.$executeRawUnsafe(
           `INSERT INTO referido_pedidos (order_id, codigo, email_comprador, descuento_pct)

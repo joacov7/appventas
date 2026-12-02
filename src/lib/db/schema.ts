@@ -685,6 +685,51 @@ const DDL: Record<Ambito, string[]> = {
     )`,
     `CREATE INDEX IF NOT EXISTS idx_prep_item_order ON pedido_preparacion_item(order_id)`,
     `ALTER TABLE pedido_preparacion ADD COLUMN IF NOT EXISTS despachado_en TIMESTAMPTZ`,
+    `CREATE TABLE IF NOT EXISTS stock_reservations (
+      order_item_id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      variant_id TEXT NOT NULL,
+      reserved_qty INT NOT NULL DEFAULT 0 CHECK (reserved_qty >= 0),
+      status TEXT NOT NULL DEFAULT 'RESERVED' CHECK (status IN ('RESERVED', 'CONSUMED', 'RELEASED')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      consumed_at TIMESTAMPTZ,
+      released_at TIMESTAMPTZ
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_stock_reservations_variant_status ON stock_reservations(variant_id, status)`,
+    `CREATE INDEX IF NOT EXISTS idx_stock_reservations_order_status ON stock_reservations(order_id, status)`,
+    `CREATE TABLE IF NOT EXISTS wholesale_order_settlements (
+      order_id TEXT PRIMARY KEY,
+      subtotal NUMERIC(12,2) NOT NULL,
+      shipping_cost NUMERIC(12,2) NOT NULL DEFAULT 0,
+      total NUMERIC(12,2) NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'ARS',
+      lines JSONB NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `ALTER TABLE wholesale_order_settlements ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'ARS'`,
+    `ALTER TABLE wholesale_order_settlements ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'PENDING'`,
+    `CREATE INDEX IF NOT EXISTS idx_wholesale_settlements_status ON wholesale_order_settlements(status, created_at)`,
+    `CREATE TABLE IF NOT EXISTS wholesale_manual_payments (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      order_id TEXT NOT NULL,
+      medium TEXT NOT NULL CHECK (medium IN ('TRANSFERENCIA', 'EFECTIVO', 'OTRO')),
+      amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+      paid_at TIMESTAMPTZ NOT NULL,
+      reference TEXT,
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'CONFIRMED' CHECK (status IN ('CONFIRMED', 'VOIDED')),
+      confirmed_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      voided_at TIMESTAMPTZ,
+      voided_by TEXT,
+      void_reason TEXT
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_wholesale_manual_payments_order ON wholesale_manual_payments(order_id, status, paid_at)`,
+    `ALTER TABLE wholesale_manual_payments ADD COLUMN IF NOT EXISTS idempotency_key TEXT`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_wholesale_manual_payments_idem ON wholesale_manual_payments(order_id, idempotency_key) WHERE idempotency_key IS NOT NULL`,
   ],
 
   // ─── Órdenes (tablas de Prisma; se crean acá por si falta `prisma db push`) ──
@@ -714,6 +759,7 @@ const DDL: Record<Ambito, string[]> = {
       "unitPrice" DECIMAL(10,2) NOT NULL,
       subtotal DECIMAL(10,2) NOT NULL
     )`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS channel TEXT`,
     `CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items("orderId")`,
     `CREATE TABLE IF NOT EXISTS coupon_reservations (
       order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,

@@ -42,6 +42,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Orden no encontrada" }, { status: 404 });
     }
 
+    // Mercado Pago es exclusivo del canal minorista.
+    // Para pedidos históricos sin channel, contrastar el email contra clientes mayoristas aprobados.
+    let esMayorista = (order as any).channel === "mayorista";
+    if (!esMayorista && !(order as any).channel && order.guestEmail) {
+      const clientes: any[] = await prisma.$queryRawUnsafe(
+        "SELECT id FROM clientes_mayoristas WHERE lower(email) = lower($1) AND aprobado = TRUE AND activo = TRUE LIMIT 1",
+        order.guestEmail
+      );
+      esMayorista = clientes.length > 0;
+    }
+    if (esMayorista) {
+      return NextResponse.json(
+        { error: "Los pedidos mayoristas no se pagan por Mercado Pago. Contactá a administración para registrar transferencia o efectivo." },
+        { status: 409 }
+      );
+    }
+
     if (order.status !== "PENDING") {
       return NextResponse.json({ error: "Esta orden ya no está pendiente de pago." }, { status: 409 });
     }

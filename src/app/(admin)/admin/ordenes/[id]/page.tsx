@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/Badge";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
+import { ensureSchema } from "@/lib/db/schema";
+import WholesalePayments from "@/components/admin/WholesalePayments";
 
 const STATUS_LABEL: Record<string, string> = {
   PENDING: "Pendiente", PROCESSING: "En proceso", SHIPPED: "Enviado",
@@ -38,6 +40,17 @@ export default async function OrdenDetailPage({ params }: Params) {
   });
 
   if (!order) notFound();
+
+  const esMayorista = (order as any).channel === "mayorista";
+  let liquidacionMayorista: number | null = null;
+  if (esMayorista) {
+    await ensureSchema("deposito");
+    const rows: any[] = await prisma.$queryRawUnsafe(
+      "SELECT total::float AS total FROM wholesale_order_settlements WHERE order_id = $1",
+      id
+    );
+    liquidacionMayorista = rows[0] ? Number(rows[0].total) : null;
+  }
 
   const address = order.shippingAddress as Record<string, string> | null;
 
@@ -85,6 +98,16 @@ export default async function OrdenDetailPage({ params }: Params) {
           </div>
         </div>
       </div>
+
+      {esMayorista && (
+        liquidacionMayorista === null ? (
+          <div className="bg-amber-50 border border-amber-100 rounded-2xl p-4 text-sm text-amber-800">
+            La liquidación final aparecerá cuando depósito cierre la preparación. Los cobros mayoristas no utilizan Mercado Pago.
+          </div>
+        ) : (
+          <WholesalePayments orderId={id} total={liquidacionMayorista} status={order.status} />
+        )
+      )}
 
       {/* Items */}
       <div className="bg-white rounded-2xl border border-gray-100 p-5">

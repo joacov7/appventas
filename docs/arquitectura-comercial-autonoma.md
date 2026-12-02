@@ -190,3 +190,76 @@ Una vez validado ese flujo, incorporar Meta Leads y después WhatsApp bajo regla
 ## Alcance y límites de esta auditoría
 
 La revisión se basa en archivos del repositorio y no en la base de datos viva. No confirma el estado real de las tablas, políticas configuradas en Meta, contratos de proveedores, variables de entorno ni datos históricos. Las recomendaciones de consentimiento y plataforma deben contrastarse con las políticas vigentes y con asesoramiento legal aplicable antes de habilitar envíos.
+
+
+## Auditoría del circuito de compra manual (cliente derivado por vendedor)
+
+### Flujo minorista implementado
+
+1. El vendedor comparte un enlace de producto o catálogo.
+2. El cliente ve ficha de producto, variantes, precio, stock visible, fotos y descripción.
+3. Agrega variantes/cantidades al carrito (persistido en el navegador).
+4. Completa checkout con nombre, email, teléfono y dirección postal.
+5. El navegador consulta opciones de envío y valida stock.
+6. `POST /api/ordenes` vuelve a consultar variantes/precios/stock y costo de envío en servidor; crea orden `PENDING`.
+7. `POST /api/pagos/preferencia` genera o recupera preferencia de Mercado Pago, con credencial de pago firmada para invitado.
+8. El cliente paga en Mercado Pago.
+9. El webhook verifica firma en producción, consulta el pago real, comprueba moneda e importe, y procesa estado/stock en transacción.
+10. Mercado Pago devuelve al cliente a páginas de aprobado, pendiente o fallo.
+
+El backend recalcula precios y envío, lo cual es positivo: no confía en el precio enviado desde el navegador. El carrito se limpia al salir a Mercado Pago; si la preferencia falla, la orden queda creada y la interfaz informa que se puede reintentar, pero el cliente necesita conservar el contexto/credencial para hacerlo. Conviene comprobar esta recuperación en UX real.
+
+### Flujo mayorista implementado
+
+1. El cliente llega a `/mayoristas`, ve beneficios y una grilla de productos con un descuento anunciado.
+2. Puede solicitar acceso desde el formulario o crear cuenta desde `/portal/registro`.
+3. El registro crea una cuenta mayorista pendiente; se avisa al administrador por Telegram.
+4. El administrador aprueba la cuenta desde Clientes mayoristas.
+5. El cliente ingresa en `/portal/login`.
+6. En modo mayorista, checkout consulta `/api/portal/me` y exige sesión aprobada.
+7. El checkout crea una orden mayorista sin pago online ni costo de envío; el negocio coordina ambos manualmente.
+8. Se muestra “Pedido recibido” y se intenta notificar por Telegram al administrador.
+
+### Hallazgos críticos de conversión
+
+**M1 — Fricción de alta mayorista antes de poder comprar.** El interesado que llega por una recomendación debe registrarse, esperar aprobación manual, recibir aviso y volver a iniciar sesión. No hay en el flujo inspeccionado un acceso de compra inmediato con aprobación automática ni una invitación de vendedor que precargue al contacto y preserve la atribución. Puede ser válido para controlar precios, pero es un punto de abandono alto y debe ser una decisión comercial explícita.
+
+**M2 — El checkout mayorista exige datos de envío que después no usa para calcular el envío.** El esquema y formulario de checkout requieren nombre, teléfono, calle, ciudad, provincia y código postal. Sin embargo, el pedido mayorista se confirma como solicitud y se aclara que pago y envío se coordinan luego. Pedir dirección completa antes de cotizar transporte agrega fricción y puede generar una expectativa de envío no calculado. Propuesta: en el pedido inicial pedir contacto y localidad/provincia; solicitar dirección exacta cuando se acuerde transporte, salvo que sea retiro o envío cotizado en el acto.
+
+**M3 — Riesgo de diferencia entre precio anunciado y precio realmente registrado en el pedido mayorista.** La landing calcula y muestra un descuento a partir de `mayorista_tiers`; la creación de la orden mayorista, en cambio, usa el precio vigente de `product_variants.price` y desactiva los descuentos de `precio_tiers`. Existe además una acción administrativa `/api/productos/aplicar-mayorista` que copia `product_pricing.precio_mayorista` a `product_variants.price`. Por código, el precio mostrado en landing y el precio guardado en el pedido no están atados a una misma regla/fuente. Si el proceso de actualización de precios no se ejecutó o quedó desactualizado, el cliente puede ver un precio y recibir otro. Es un bloqueo previo a escalar ventas mayoristas.
+
+**M4 — La landing mezcla adquisición mayorista con comprador particular.** El formulario permite “Quiero comprar para mí”, pero se encuentra en una página titulada Canal Mayorista y el flujo resultante es solicitud, no checkout minorista. Ese segmento debería dirigirse al catálogo minorista o a una página específica; de lo contrario, se desvía al particular del proceso que corresponde.
+
+**M5 — La promesa de atención y tiempos no tiene respaldo automático comprobado.** La landing dice “te contactamos en menos de 24hs”, pero el código inspeccionado sólo crea solicitud/prospecto y no establece SLA, recordatorio o asignación de responsable. El formulario muestra confirmación, pero no una referencia de solicitud ni un canal claro para consultar su estado.
+
+**M6 — Los estados de pago requieren prueba de extremo a extremo.** El webhook tiene validación de firma e importe y lógica de procesamiento transaccional. Aun así, falta una prueba real/sandbox de aprobación, rechazo, pago pendiente, notificación duplicada, reembolso, expiración de preferencia y recuperación de checkout. La página de éxito presenta “Pago aprobado” basándose en el retorno del navegador; la confirmación definitiva debe depender del estado confirmado por webhook/servidor, no sólo de haber regresado desde Mercado Pago.
+
+**M7 — Carrito persistido en el dispositivo, no asociado al contacto.** El carrito usa persistencia local Zustand. No se observa en el flujo inspeccionado que se vincule al contacto antes de checkout. Cambiar de dispositivo/navegador o limpiar almacenamiento puede perder el carrito; tampoco permite que vendedor y comprador compartan una cotización/carrito estable.
+
+**M8 — El recorrido carece de un identificador de atribución de vendedor visible en el pedido.** El checkout admite cupón y código de referido, pero no se observó un parámetro de vendedor/comisionista persistido en orden. Para el proceso “yo contacto al comercio y lo envío a la página”, se necesita enlace individual o código de vendedor que sobreviva navegación, carrito y pago, y quede guardado en la orden para medir conversión y comisión.
+
+### Recorrido manual objetivo recomendado
+
+Para un comercio contactado personalmente, ofrecer dos caminos claros:
+
+- **Compra directa minorista:** enlace a producto/catálogo → carrito → checkout corto → envío/pago claros → confirmación de pago y pedido.
+- **Compra mayorista:** enlace de vendedor a catálogo mayorista con precios consistentes → carrito → datos mínimos de contacto y localidad → solicitud de pedido → vendedor confirma stock, precio final y transporte → cliente recibe enlace/medio de pago → pago registrado → despacho y seguimiento.
+
+En ambos casos el sistema debe guardar: vendedor de origen, contacto, productos/cantidades, precio mostrado, precio confirmado, estado de pedido, pago, transporte, eventos y próxima acción. La persona que vende debe poder ver dónde se detuvo el comprador y retomar manualmente sin pedirle que repita todo.
+
+### Pruebas manuales antes de automatizar
+
+- Abrir el enlace desde WhatsApp en un celular sin sesión y completar una compra minorista como invitado.
+- Repetir con una variante sin stock y con stock que se agota durante checkout.
+- Probar envío con una, varias y ninguna opción activa.
+- Probar cupón válido, vencido y agotado; referido propio y ajeno.
+- Probar pago aprobado, rechazado, pendiente, duplicado y webhook retrasado en sandbox.
+- Confirmar que el correo de confirmación y la notificación al vendedor/admin coinciden con el estado real.
+- Hacer pedido mayorista con cuenta pendiente, aprobada e inactiva.
+- Comparar en cada producto el precio de landing, catálogo, carrito, orden creada y precio final acordado.
+- Medir cuántos pasos/pantallas y campos exige el alta mayorista y el checkout móvil.
+- Repetir el recorrido desde el enlace de vendedor y comprobar que el origen queda guardado en la orden.
+
+### Prioridad inmediata
+
+Antes de agentes de prospección o mensajes automáticos, corregir M2, M3, M4, M6 y M8; luego hacer una compra sandbox documentada desde un teléfono real. No cambiar reglas de precio ni publicar cambios sin revisar la configuración comercial y los precios activos. Esta auditoría se basa en código de la rama y no acredita que las variables, preferencias, cuentas de Mercado Pago, emails, opciones de envío o datos de producción estén correctamente configurados.

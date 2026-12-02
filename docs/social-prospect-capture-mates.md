@@ -81,8 +81,16 @@ Nunca exponer el token al navegador ni incluirlo en logs.
 ### Etapa 1 — Modelo y diseño (esta rama)
 Persistencia, taxonomía, scoring, reglas de privacidad y especificación de integración.
 
-### Etapa 2 — Ingesta real
-Cliente Apify server-side, ejecución controlada, normalización, deduplicación, reintentos e idempotencia.
+### Etapa 2 — Ingesta normalizada (primer bloque)
+- Se provisionan en PostgreSQL las tablas y enums sociales del modelo Prisma desde `ensureSchema("captacion")`.
+- Endpoint administrativo `POST /api/captacion/social/ingest` para recibir lotes normalizados de hasta 100 comentarios de Facebook o Instagram.
+- Normaliza campos comunes de datasets, descarta filas sin ID de comentario, permalink o texto y deduplica por plataforma + ID externo.
+- Aplica una clasificación inicial determinista por palabras clave y puntaje explicable; no se presenta como clasificación IA.
+- La ingesta nunca otorga permiso de contacto: todos los registros nuevos quedan en `NOT_GRANTED`.
+- Las actualizaciones no revierten estados de supresión, descarte ni resultados cerrados (`DO_NOT_CONTACT`, `DISMISSED`, `WON`, `LOST`).
+
+Pendiente dentro de esta etapa: cliente Apify server-side, alta/gestión de fuentes, ejecución asíncrona, límites de gasto, lectura de datasets y reintentos. El endpoint actual es la puerta de entrada para datos normalizados, no ejecuta actores Apify por sí solo.
+
 
 ### Etapa 3 — IA y bandeja
 Clasificador estructurado, scoring determinista, borradores de respuesta y panel operativo.

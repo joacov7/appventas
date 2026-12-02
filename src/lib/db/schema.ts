@@ -698,6 +698,20 @@ const DDL: Record<Ambito, string[]> = {
     )`,
     `CREATE INDEX IF NOT EXISTS idx_stock_reservations_variant_status ON stock_reservations(variant_id, status)`,
     `CREATE INDEX IF NOT EXISTS idx_stock_reservations_order_status ON stock_reservations(order_id, status)`,
+    `CREATE TABLE IF NOT EXISTS wholesale_order_settlements (
+      order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+      subtotal NUMERIC(12,2) NOT NULL,
+      shipping_cost NUMERIC(12,2) NOT NULL DEFAULT 0,
+      total NUMERIC(12,2) NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'ARS',
+      lines JSONB NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `ALTER TABLE wholesale_order_settlements ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'ARS'`,
+    `ALTER TABLE wholesale_order_settlements ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'PENDING'`,
+    `CREATE INDEX IF NOT EXISTS idx_wholesale_settlements_status ON wholesale_order_settlements(status, created_at)`,
   ],
 
   // ─── Órdenes (tablas de Prisma; se crean acá por si falta `prisma db push`) ──

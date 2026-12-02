@@ -304,6 +304,7 @@ const DDL: Record<Ambito, string[]> = {
     `ALTER TABLE mayorista_solicitudes ADD COLUMN IF NOT EXISTS origen TEXT NOT NULL DEFAULT 'landing_mayoristas'`,
     `ALTER TABLE mayorista_solicitudes ADD COLUMN IF NOT EXISTS consentimiento_contacto BOOLEAN NOT NULL DEFAULT FALSE`,
     `ALTER TABLE mayorista_solicitudes ALTER COLUMN email DROP NOT NULL`,
+    `ALTER TABLE mayorista_solicitudes ALTER COLUMN telefono DROP NOT NULL`,
   ],
 
   // ─── Rutas comerciales vinculadas a Captación ───────────────────────────

@@ -318,7 +318,11 @@ export async function marcarDespachado(orderId: string): Promise<void> {
         "SELECT order_item_id, variant_id, reserved_qty, status FROM stock_reservations WHERE order_id = $1 ORDER BY variant_id FOR UPDATE",
         orderId
       );
-      if (!reservations.length || reservations.some((r) =>
+      const itemCount: any[] = await tx.$queryRawUnsafe(
+        'SELECT COUNT(*)::int AS qty FROM order_items WHERE "orderId" = $1',
+        orderId
+      );
+      if (!reservations.length || reservations.length !== Number(itemCount[0]?.qty ?? 0) || reservations.some((r) =>
         (r.status !== "RESERVED" && !(r.status === "RELEASED" && Number(r.reserved_qty) === 0))
       )) {
         throw new Error("No hay reservas activas completas para este pedido; no se puede confirmar la salida");

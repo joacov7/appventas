@@ -91,7 +91,17 @@ export async function POST(req: NextRequest) {
 
     // Mercado Pago pertenece exclusivamente al canal minorista.
     // Ignorar cualquier pago dirigido a una orden mayorista sin mutar su estado.
-    if (order.channel === "mayorista") {
+    let esMayorista = order.channel === "mayorista";
+    // Compatibilidad con órdenes anteriores a la columna channel.
+    if (!esMayorista && !order.channel && order.guestEmail) {
+      await ensureSchema("clientes");
+      const clientes: any[] = await prisma.$queryRawUnsafe(
+        "SELECT id FROM clientes_mayoristas WHERE lower(email) = lower($1) AND aprobado = TRUE AND activo = TRUE LIMIT 1",
+        order.guestEmail
+      );
+      esMayorista = clientes.length > 0;
+    }
+    if (esMayorista) {
       console.warn("[WEBHOOK] Pago MP ignorado para orden mayorista", { paymentId, externalRef });
       return NextResponse.json({ received: true, ignored: true });
     }

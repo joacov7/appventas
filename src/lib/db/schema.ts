@@ -712,6 +712,22 @@ const DDL: Record<Ambito, string[]> = {
     `ALTER TABLE wholesale_order_settlements ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'ARS'`,
     `ALTER TABLE wholesale_order_settlements ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'PENDING'`,
     `CREATE INDEX IF NOT EXISTS idx_wholesale_settlements_status ON wholesale_order_settlements(status, created_at)`,
+    `CREATE TABLE IF NOT EXISTS wholesale_manual_payments (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      order_id TEXT NOT NULL,
+      medium TEXT NOT NULL CHECK (medium IN ('TRANSFERENCIA', 'EFECTIVO', 'OTRO')),
+      amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+      paid_at TIMESTAMPTZ NOT NULL,
+      reference TEXT,
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'CONFIRMED' CHECK (status IN ('CONFIRMED', 'VOIDED')),
+      confirmed_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      voided_at TIMESTAMPTZ,
+      voided_by TEXT,
+      void_reason TEXT
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_wholesale_manual_payments_order ON wholesale_manual_payments(order_id, status, paid_at)`,
   ],
 
   // ─── Órdenes (tablas de Prisma; se crean acá por si falta `prisma db push`) ──

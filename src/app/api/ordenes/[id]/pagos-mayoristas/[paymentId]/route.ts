@@ -22,6 +22,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       if (!orders.length) throw new Error("ORDER_NOT_FOUND");
       if (orders[0].channel !== "mayorista") throw new Error("NOT_WHOLESALE");
       if (["SHIPPED", "DELIVERED"].includes(orders[0].status)) throw new Error("ORDER_ALREADY_SHIPPED");
+      if (["SHIPPED", "DELIVERED"].includes(orders[0].status)) throw new Error("ORDER_ALREADY_SHIPPED");
       const payments: any[] = await tx.$queryRawUnsafe(
         "SELECT id, status FROM wholesale_manual_payments WHERE id = $1 AND order_id = $2 FOR UPDATE",
         paymentId, id
@@ -58,6 +59,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       const errors: Record<string, { status: number; message: string }> = {
         ORDER_NOT_FOUND: { status: 404, message: "Pedido no encontrado" },
         NOT_WHOLESALE: { status: 409, message: "El pedido no pertenece al canal mayorista" },
+        ORDER_ALREADY_SHIPPED: { status: 409, message: "No se puede anular un cobro después del despacho; requiere un ajuste administrativo" },
         ORDER_ALREADY_SHIPPED: { status: 409, message: "No se puede anular un cobro después del despacho; requiere un ajuste administrativo" },
         PAYMENT_NOT_FOUND: { status: 404, message: "Pago no encontrado" },
         PAYMENT_ALREADY_VOIDED: { status: 409, message: "El pago ya está anulado" },

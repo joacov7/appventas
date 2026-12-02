@@ -146,3 +146,24 @@ El minorista queda **fuera de la prioridad y del alcance de entrega de esta etap
 - Ejecutar typecheck, lint, tests y build aplicables; informar resultados reales.
 - Cada PR informa archivos, riesgo cubierto, migraciones, pruebas y criterios de aceptación.
 - No marcar una tarea como terminada sin verificar comportamiento en código y pruebas.
+
+
+## Reglas comerciales confirmadas
+
+Estas reglas fueron definidas por el usuario y prevalecen sobre cualquier supuesto anterior:
+
+1. **Modalidad de cobro por cliente:** puede ser pago anticipado o cuenta corriente.
+2. **Cuenta corriente:** combina límite máximo de deuda y plazo de pago configurable por cliente. Debe mostrar saldo utilizado, crédito disponible, cargos, vencimientos, cobros parciales y deuda vencida. No asignar límites ni plazos arbitrarios. Las excepciones al crédito requieren rol autorizado, motivo y auditoría.
+3. **Reserva de stock:** no reservar al ingresar el pedido. Reservar de forma atómica cuando depósito inicia la preparación. Liberar la reserva al cancelar y convertirla en salida definitiva al despachar, sin doble descuento.
+4. **Precio:** congelar el precio unitario al confirmar/crear el pedido. Si la lista cambia después, el pedido conserva ese precio. Al cerrar preparación, recalcular el total usando cantidades efectivamente preparadas y precios unitarios congelados, salvo ajuste explícito autorizado y auditado.
+
+### Implicaciones para el despacho
+
+- Pago anticipado: exigir pago confirmado antes de liberar despacho.
+- Cuenta corriente: permitir despacho solo si el crédito está habilitado y se cumplen límite y política de vencimientos/mora.
+- La regla de mora y bloqueo debe ser configurable; no inventar tolerancias predeterminadas.
+
+### Tareas de implementación
+
+- Issue #30: circuito operativo mayorista, preparación, reservas, precios congelados, validación de pago/crédito y despacho.
+- Issue #31: cuenta corriente, límite, vencimientos, pagos parciales, ledger y cobranza.

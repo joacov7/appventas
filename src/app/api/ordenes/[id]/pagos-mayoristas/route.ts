@@ -8,6 +8,7 @@ type Params = { params: Promise<{ id: string }> };
 
 const paymentSchema = z.object({
   medium: z.enum(["TRANSFERENCIA", "EFECTIVO", "OTRO"]),
+  idempotencyKey: z.string().uuid(),
   amount: z.number().finite().positive(),
   paidAt: z.string().datetime({ offset: true }),
   reference: z.string().trim().max(180).optional().nullable(),
@@ -62,6 +63,20 @@ export async function POST(req: NextRequest, { params }: Params) {
       );
       if (!settlements.length) throw new Error("SETTLEMENT_NOT_FOUND");
 
+      const duplicate: any[] = await tx.$queryRawUnsafe(
+        "SELECT id, medium, amount::float AS amount, paid_at, reference, notes, status, confirmed_by, created_at FROM wholesale_manual_payments WHERE order_id = $1 AND idempotency_key = $2",
+        id, input.idempotencyKey
+      );
+      if (duplicate[0]) {
+        const current: any[] = await tx.$queryRawUnsafe(
+          "SELECT COALESCE(SUM(amount), 0)::numeric AS paid FROM wholesale_manual_payments WHERE order_id = $1 AND status = 'CONFIRMED'",
+          id
+        );
+        const paidNow = Number(current[0]?.paid ?? 0);
+        const totalNow = Number(settlements[0].total);
+        return { payment: duplicate[0], paid: paidNow, total: totalNow, remaining: Math.max(0, totalNow - paidNow), settlementStatus: paidNow >= totalNow - 0.01 ? "PAID" : paidNow > 0 ? "PARTIAL" : "PENDING" };
+      }
+
       const totals: any[] = await tx.$queryRawUnsafe(
         "SELECT COALESCE(SUM(amount), 0)::numeric AS paid FROM wholesale_manual_payments WHERE order_id = $1 AND status = 'CONFIRMED'",
         id
@@ -74,12 +89,12 @@ export async function POST(req: NextRequest, { params }: Params) {
 
       const inserted: any[] = await tx.$queryRawUnsafe(
         `INSERT INTO wholesale_manual_payments
-          (order_id, medium, amount, paid_at, reference, notes, status, confirmed_by)
-         VALUES ($1, $2, $3, $4, $5, $6, 'CONFIRMED', $7)
+          (order_id, medium, amount, paid_at, reference, notes, status, confirmed_by, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, 'CONFIRMED', $7, $8)
          RETURNING id, medium, amount::float AS amount, paid_at, reference, notes,
                    status, confirmed_by, created_at`,
         id, input.medium, amount, new Date(input.paidAt), input.reference ?? null,
-        input.notes ?? null, session.sub
+        input.notes ?? null, session.sub, input.idempotencyKey
       );
       const newPaid = Math.round((paid + amount + Number.EPSILON) * 100) / 100;
       const newStatus = newPaid >= total - 0.01 ? "PAID" : newPaid > 0 ? "PARTIAL" : "PENDING";

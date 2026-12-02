@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await ensureSchema("marketing", "ordenes");
+    await ensureSchema("marketing", "ordenes", "deposito");
 
     const transactionStatus: TransactionStatus =
       MP_STATUS_MAP[mpStatus] ?? "PENDING";
@@ -145,8 +145,8 @@ export async function POST(req: NextRequest) {
 
       // Serializa pagos distintos asociados por error a una misma orden.
       // Sólo el primero puede aprobarla y descontar stock.
-      const lockedOrder = await tx.$queryRawUnsafe<{ status: OrderStatus }[]>(
-        `SELECT status FROM orders WHERE id = $1 FOR UPDATE`,
+      const lockedOrder = await tx.$queryRawUnsafe<{ status: OrderStatus; channel: string | null }[]>(
+        `SELECT status, channel FROM orders WHERE id = $1 FOR UPDATE`,
         externalRef
       );
       if (!lockedOrder[0]) throw new Error("ORDER_NOT_FOUND");
@@ -198,16 +198,28 @@ export async function POST(req: NextRequest) {
         });
         if (!orderForStock) throw new Error("ORDER_NOT_FOUND");
 
-        // UPDATE condicional: nunca deja que el stock quede negativo.
-        // Si un artículo no alcanza, se revierte toda la transacción,
-        // incluida la transición del pago a APPROVED.
-        for (const item of orderForStock.items) {
-          const stockUpdate = await tx.productVariant.updateMany({
-            where: { id: item.variantId, stock: { gte: item.quantity } },
-            data: { stock: { decrement: item.quantity } },
-          });
-          if (stockUpdate.count !== 1) {
-            throw new Error("INSUFFICIENT_STOCK");
+        // Los pedidos mayoristas reservan inventario al iniciar preparación y
+        // convierten esa reserva en salida física al despachar. No descontar aquí.
+        // Minorista conserva el descuento al aprobarse el pago, respetando reservas B2B.
+        if (lockedOrder[0].channel !== "mayorista") {
+          for (const item of orderForStock.items) {
+            // El lock de variante serializa este descuento con nuevas reservas B2B.
+            const variants: any[] = await tx.$queryRawUnsafe(
+              "SELECT stock FROM product_variants WHERE id = $1 FOR UPDATE",
+              item.variantId
+            );
+            if (!variants.length) throw new Error("VARIANT_NOT_FOUND");
+            const held: any[] = await tx.$queryRawUnsafe(
+              "SELECT COALESCE(SUM(reserved_qty), 0)::int AS qty FROM stock_reservations WHERE variant_id = $1 AND status = 'RESERVED'",
+              item.variantId
+            );
+            const available = Number(variants[0].stock) - Number(held[0]?.qty ?? 0);
+            if (available < item.quantity) throw new Error("INSUFFICIENT_STOCK");
+            const stockUpdate = await tx.productVariant.updateMany({
+              where: { id: item.variantId, stock: { gte: item.quantity } },
+              data: { stock: { decrement: item.quantity } },
+            });
+            if (stockUpdate.count !== 1) throw new Error("INSUFFICIENT_STOCK");
           }
         }
       }

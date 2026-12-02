@@ -267,6 +267,8 @@ const DDL: Record<Ambito, string[]> = {
     `ALTER TABLE prospectos ADD COLUMN IF NOT EXISTS sin_whatsapp BOOLEAN DEFAULT FALSE`,
     `ALTER TABLE prospectos ADD COLUMN IF NOT EXISTS tipo_cliente TEXT`,
     `ALTER TABLE prospectos ADD COLUMN IF NOT EXISTS perfil_id TEXT`,
+    `ALTER TABLE prospectos ADD COLUMN IF NOT EXISTS segmento TEXT`,
+    `ALTER TABLE prospectos ADD COLUMN IF NOT EXISTS origen TEXT`,
     `ALTER TABLE prospectos ADD COLUMN IF NOT EXISTS evidencia JSONB NOT NULL DEFAULT '{}'`,
     `CREATE INDEX IF NOT EXISTS idx_prospectos_perfil ON prospectos(perfil_id)`,
     `CREATE INDEX IF NOT EXISTS idx_prospectos_puntos ON prospectos(puntos DESC NULLS LAST)`,
@@ -296,6 +298,12 @@ const DDL: Record<Ambito, string[]> = {
       estado TEXT NOT NULL DEFAULT 'pendiente',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE mayorista_solicitudes ADD COLUMN IF NOT EXISTS segmento TEXT NOT NULL DEFAULT 'comercio_revendedor'`,
+    `ALTER TABLE mayorista_solicitudes ADD COLUMN IF NOT EXISTS intereses TEXT`,
+    `ALTER TABLE mayorista_solicitudes ADD COLUMN IF NOT EXISTS provincia TEXT`,
+    `ALTER TABLE mayorista_solicitudes ADD COLUMN IF NOT EXISTS origen TEXT NOT NULL DEFAULT 'landing_mayoristas'`,
+    `ALTER TABLE mayorista_solicitudes ADD COLUMN IF NOT EXISTS consentimiento_contacto BOOLEAN NOT NULL DEFAULT FALSE`,
+    `ALTER TABLE mayorista_solicitudes ALTER COLUMN email DROP NOT NULL`,
   ],
 
   // ─── Rutas comerciales vinculadas a Captación ───────────────────────────

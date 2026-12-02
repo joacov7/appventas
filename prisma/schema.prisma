@@ -307,3 +307,151 @@ enum TransactionStatus {
   CANCELLED
   REFUNDED
 }
+
+
+// ─── CAPTACIÓN DE PROSPECTOS SOCIALES (mates y accesorios) ─────────────────
+
+model SocialProspect {
+  id                 String                 @id @default(cuid())
+  platform           SocialPlatform
+  externalAuthorId   String?
+  authorHandle       String?
+  authorName         String?
+  profileUrl         String?
+  sourcePostUrl      String
+  sourcePostId       String?
+  externalCommentId  String
+  commentText        String                  @db.Text
+  commentCreatedAt   DateTime?
+  intent             ProspectIntent          @default(UNKNOWN)
+  segment            ProspectSegment         @default(UNKNOWN)
+  score              Int                     @default(0)
+  scoreReasons       Json?
+  detectedProducts   String[]                @default([])
+  aiSummary          String?                 @db.Text
+  suggestedReply     String?                 @db.Text
+  status             SocialProspectStatus    @default(NEW)
+  contactPermission  ContactPermission      @default(NOT_GRANTED)
+  contactedAt        DateTime?
+  convertedAt        DateTime?
+  sourceActor        String?
+  captureRunId       String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  captureRun SocialCaptureRun? @relation(fields: [captureRunId], references: [id], onDelete: SetNull)
+  events     SocialProspectEvent[]
+
+  @@unique([platform, externalCommentId])
+  @@index([status, score, createdAt])
+  @@index([intent, segment, score])
+  @@index([platform, commentCreatedAt])
+  @@map("social_prospects")
+}
+
+model SocialCaptureSource {
+  id          String         @id @default(cuid())
+  platform    SocialPlatform
+  name        String
+  sourceUrl   String         @unique
+  sourceType  String         // competitor_page, public_post, hashtag, public_group
+  active      Boolean        @default(true)
+  lastRunAt   DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  runs SocialCaptureRun[]
+
+  @@index([platform, active])
+  @@map("social_capture_sources")
+}
+
+model SocialCaptureRun {
+  id             String              @id @default(cuid())
+  sourceId       String?
+  platform       SocialPlatform
+  actorId        String
+  actorRunId     String?             @unique
+  status         CaptureRunStatus    @default(QUEUED)
+  itemsFetched   Int                 @default(0)
+  itemsCreated   Int                 @default(0)
+  itemsUpdated   Int                 @default(0)
+  errorMessage   String?             @db.Text
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime            @default(now())
+
+  source    SocialCaptureSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  prospects SocialProspect[]
+
+  @@index([status, createdAt])
+  @@map("social_capture_runs")
+}
+
+model SocialProspectEvent {
+  id         String   @id @default(cuid())
+  prospectId String
+  type       String
+  note       String?  @db.Text
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  prospect SocialProspect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+
+  @@index([prospectId, createdAt])
+  @@map("social_prospect_events")
+}
+
+enum SocialPlatform {
+  FACEBOOK
+  INSTAGRAM
+}
+
+enum ProspectIntent {
+  BUYING_NOW
+  ASKING_PRICE
+  ASKING_RECOMMENDATION
+  LOOKING_FOR_RESELLER
+  WHOLESALE_INTEREST
+  COMPLAINT
+  GENERAL_INTEREST
+  IRRELEVANT
+  UNKNOWN
+}
+
+enum ProspectSegment {
+  RETAIL_BUYER
+  RESELLER
+  RETAIL_STORE
+  WHOLESALER
+  MAKER
+  UNKNOWN
+}
+
+enum SocialProspectStatus {
+  NEW
+  REVIEWED
+  QUALIFIED
+  CONTACT_APPROVED
+  CONTACTED
+  REPLIED
+  WON
+  LOST
+  DISMISSED
+  DO_NOT_CONTACT
+}
+
+enum ContactPermission {
+  NOT_GRANTED
+  PUBLIC_REPLY_ONLY
+  USER_INITIATED_DM
+  EXPLICIT_OPT_IN
+}
+
+enum CaptureRunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}

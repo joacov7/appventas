@@ -239,7 +239,25 @@ export async function actualizarItem(
         "SELECT reserved_qty, status FROM stock_reservations WHERE order_item_id = $1 AND order_id = $2 FOR UPDATE",
         orderItemId, orderId
       );
-      if (!reservation.length || reservation[0export async function cerrarPreparacion(orderId: string): Promise<{ ok: boolean; estado?: string; error?: string }> {
+      if (!reservation.length || reservation[0].status !== "RESERVED") {
+        throw new Error("La reserva de stock no está activa para este artículo");
+      }
+      if (controlado > Number(reservation[0].reserved_qty)) {
+        throw new Error("No se puede preparar más cantidad que la reservada; revisá el faltante o solicitá autorización");
+      }
+    }
+
+    await tx.$executeRawUnsafe(`
+      INSERT INTO pedido_preparacion_item (order_item_id, order_id, controlado, faltante, updated_at)
+      VALUES ($1, $2, $3, $4, now())
+      ON CONFLICT (order_item_id) DO UPDATE
+      SET controlado = $3, faltante = $4, updated_at = now()
+      WHERE pedido_preparacion_item.order_id = $2
+    `, orderItemId, orderId, controlado, faltante);
+  });
+}
+
+export async function cerrarPreparacion(orderId: string): Promise<{ ok: boolean; estado?: string; error?: string }> {
   await ensureSchema("deposito", "ordenes");
   return prisma.$transaction(async (tx) => {
     const prep: any[] = await tx.$queryRawUnsafe(

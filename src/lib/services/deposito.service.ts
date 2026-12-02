@@ -318,18 +318,23 @@ export async function marcarDespachado(orderId: string): Promise<void> {
         "SELECT order_item_id, variant_id, reserved_qty, status FROM stock_reservations WHERE order_id = $1 ORDER BY variant_id FOR UPDATE",
         orderId
       );
-      if (!reservations.length || reservations.some((r) => r.status !== "RESERVED")) {
+      if (!reservations.length || reservations.some((r) =>
+        (r.status !== "RESERVED" && !(r.status === "RELEASED" && Number(r.reserved_qty) === 0))
+      )) {
         throw new Error("No hay reservas activas completas para este pedido; no se puede confirmar la salida");
       }
 
       for (const reservation of reservations) {
         if (Number(reservation.reserved_qty) === 0) {
-          await tx.$executeRawUnsafe(
-            "UPDATE stock_reservations SET status = 'RELEASED', released_at = now(), updated_at = now() WHERE order_item_id = $1 AND status = 'RESERVED'",
-            reservation.order_item_id
-          );
+          if (reservation.status === "RESERVED") {
+            await tx.$executeRawUnsafe(
+              "UPDATE stock_reservations SET status = 'RELEASED', released_at = now(), updated_at = now() WHERE order_item_id = $1 AND status = 'RESERVED'",
+              reservation.order_item_id
+            );
+          }
           continue;
         }
+        if (reservation.status !== "RESERVED") throw new Error("La reserva del artículo ya no está activa");
         const stockUpdate = await tx.productVariant.updateMany({
           where: { id: reservation.variant_id, stock: { gte: Number(reservation.reserved_qty) } },
           data: { stock: { decrement: Number(reservation.reserved_qty) } },

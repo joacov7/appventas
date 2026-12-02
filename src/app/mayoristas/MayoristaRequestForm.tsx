@@ -113,7 +113,7 @@ export function MayoristaRequestForm() {
       <label className="flex items-start gap-2 text-xs text-white/70">
         <input type="checkbox" checked={form.consentimiento_contacto}
           onChange={e => set("consentimiento_contacto", e.target.checked)} className="mt-0.5 accent-amber-400" />
-        <span>Autorizo que utilicen mis datos para responder esta consulta y enviarme información relacionada con los productos que solicité.</span>
+        <span>Autorizo que utilicen mis datos únicamente para responder esta consulta.</span>
       </label>
 
       {error && <p className="text-red-400 text-sm">{error}</p>}

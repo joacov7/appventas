@@ -90,11 +90,15 @@ export async function POST(req: NextRequest) {
     }
 
     // Mercado Pago pertenece exclusivamente al canal minorista.
-    // Ignorar cualquier pago dirigido a una orden mayorista sin mutar su estado.
-    let esMayorista = order.channel === "mayorista";
+    // channel es una columna administrada por ensureSchema, fuera del modelo Prisma.
+    await ensureSchema("ordenes", "clientes");
+    const channelRows: any[] = await prisma.$queryRawUnsafe(
+      "SELECT channel FROM orders WHERE id = $1",
+      externalRef
+    );
+    let esMayorista = channelRows[0]?.channel === "mayorista";
     // Compatibilidad con órdenes anteriores a la columna channel.
-    if (!esMayorista && !order.channel && order.guestEmail) {
-      await ensureSchema("clientes");
+    if (!esMayorista && !channelRows[0]?.channel && order.guestEmail) {
       const clientes: any[] = await prisma.$queryRawUnsafe(
         "SELECT id FROM clientes_mayoristas WHERE lower(email) = lower($1) AND aprobado = TRUE AND activo = TRUE LIMIT 1",
         order.guestEmail

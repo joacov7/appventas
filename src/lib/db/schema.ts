@@ -685,6 +685,19 @@ const DDL: Record<Ambito, string[]> = {
     )`,
     `CREATE INDEX IF NOT EXISTS idx_prep_item_order ON pedido_preparacion_item(order_id)`,
     `ALTER TABLE pedido_preparacion ADD COLUMN IF NOT EXISTS despachado_en TIMESTAMPTZ`,
+    `CREATE TABLE IF NOT EXISTS stock_reservations (
+      order_item_id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      variant_id TEXT NOT NULL,
+      reserved_qty INT NOT NULL DEFAULT 0 CHECK (reserved_qty >= 0),
+      status TEXT NOT NULL DEFAULT 'RESERVED' CHECK (status IN ('RESERVED', 'CONSUMED', 'RELEASED')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      consumed_at TIMESTAMPTZ,
+      released_at TIMESTAMPTZ
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_stock_reservations_variant_status ON stock_reservations(variant_id, status)`,
+    `CREATE INDEX IF NOT EXISTS idx_stock_reservations_order_status ON stock_reservations(order_id, status)`,
   ],
 
   // ─── Órdenes (tablas de Prisma; se crean acá por si falta `prisma db push`) ──
@@ -714,6 +727,7 @@ const DDL: Record<Ambito, string[]> = {
       "unitPrice" DECIMAL(10,2) NOT NULL,
       subtotal DECIMAL(10,2) NOT NULL
     )`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS channel TEXT`,
     `CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items("orderId")`,
     `CREATE TABLE IF NOT EXISTS coupon_reservations (
       order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,

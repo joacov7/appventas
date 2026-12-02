@@ -361,6 +361,18 @@ export async function cerrarPreparacion(orderId: string): Promise<{ ok: boolean;
         orderId
       );
       if (!saved.length) return { ok: false, error: "No se pudo guardar la liquidación final" };
+      const paidRows: any[] = await tx.$queryRawUnsafe(
+        "SELECT COALESCE(SUM(amount), 0)::numeric AS paid FROM transactions WHERE \"orderId\" = $1 AND status = 'APPROVED'",
+        orderId
+      );
+      const paid = Number(paidRows[0]?.paid ?? 0);
+      const finalAmount = Number(saved[0].total);
+      const paymentState = paid >= finalAmount - 0.01 && paid <= finalAmount + 0.01
+        ? "PAID" : paid > finalAmount + 0.01 ? "OVERPAID" : paid > 0 ? "PARTIAL" : "PENDING";
+      await tx.$executeRawUnsafe(
+        "UPDATE wholesale_order_settlements SET status = $2, updated_at = now() WHERE order_id = $1",
+        orderId, paymentState
+      );
       // El webhook de pago valida contra orders.total: sincronizar el total final
       // dentro de esta misma transacción y conservar el snapshot inmutable.
       await tx.$executeRawUnsafe(
@@ -400,6 +412,13 @@ export async function marcarDespachado(orderId: string): Promise<void> {
     if (prep[0].despachado_en) throw new Error("Este pedido ya fue despachado");
 
     if (orders[0].channel === "mayorista") {
+      const settlement: any[] = await tx.$queryRawUnsafe(
+        "SELECT status, total FROM wholesale_order_settlements WHERE order_id = $1 FOR UPDATE",
+        orderId
+      );
+      if (!settlement.length || settlement[0].status !== "PAID") {
+        throw new Error("No se puede despachar: la liquidación final todavía no está pagada en su totalidad");
+      }
       const reservations: any[] = await tx.$queryRawUnsafe(
         "SELECT order_item_id, variant_id, reserved_qty, status FROM stock_reservations WHERE order_id = $1 ORDER BY variant_id FOR UPDATE",
         orderId

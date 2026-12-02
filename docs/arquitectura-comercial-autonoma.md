@@ -123,3 +123,70 @@ Cada acción autónoma debe tener política de autorización, presupuesto/cupo, 
 ## Estado
 
 Este documento es un diagnóstico de código y una propuesta de arquitectura. No se ejecutaron consultas sobre producción, no se modificó el esquema de base de datos, no se fusionó el PR #27 y no se realizó despliegue.
+
+
+## Segunda pasada: controles y riesgos operativos observados
+
+Esta sección surge de inspeccionar los servicios y endpoints de deduplicación, captación, envío WhatsApp, Meta Leads, portal mayorista y órdenes en la rama auditada.
+
+### Deduplicación existente: alcance limitado y carácter destructivo
+
+`deduplicarProspectos()` trabaja únicamente sobre `prospectos`. Agrupa por perfil, teléfono/nombre/provincia y por nombre/provincia/ubicación; luego actualiza el ganador, mueve `prospecto_interacciones` y elimina las filas perdedoras dentro de una transacción.
+
+Es útil para duplicados OSM/Google dentro de esa cartera, pero no deduplica contra `social_prospects`, `meta_leads`, `whatsapp_contactos`, `clientes_mayoristas` o `users`.
+
+Además, es una fusión destructiva de filas. Antes de reutilizarla para una identidad global hay que inventariar todas las relaciones y campos de cada origen, crear referencias de procedencia y tener auditoría/reversión. No extender este algoritmo a tablas nuevas.
+
+### Riesgo de contacto por WhatsApp
+
+Los endpoints `/api/captacion/enviar-abordaje` y `/api/captacion/enviar-abordaje-lote` consultan prospectos con teléfono y envían una plantilla. El lote filtra `sin_whatsapp`, respeta presupuesto y limita ritmo, pero en el código revisado no exige una autorización/opt-in explícita para ese canal antes de enviar.
+
+La landing mayorista exige consentimiento para responder la consulta y conserva `consentimiento_contacto` en `mayorista_solicitudes`; ese texto no equivale a permiso general de marketing ni debe heredarse a WhatsApp promocional. Los comentarios sociales quedan por defecto con `NOT_GRANTED`, que es una buena barrera, pero no hay todavía un registro único de permisos por persona/canal/finalidad.
+
+**Control requerido antes de automatizar envíos:** consentimiento explícito, comprobable y vigente para el canal y la finalidad del mensaje; lista de supresión central; verificación de ventana/plantilla y políticas vigentes del proveedor; registro de evidencia; rate limits y presupuesto; aprobación humana inicial. Si no se puede demostrar el permiso, bloquear el envío.
+
+### Borrado frente a trazabilidad
+
+- `DELETE /api/captacion/prospectos/[id]` elimina directamente la fila de prospecto.
+- `DELETE /api/meta/leads` elimina directamente el lead.
+- La deduplicación también borra filas perdedoras después de mover interacciones.
+
+Para una operación autónoma y auditable conviene reemplazar el borrado operativo por estados de archivo/descartado y registrar eventos. El borrado definitivo debe ser un proceso de privacidad/retención separado, autorizado y trazable; no confundirlo con deduplicar.
+
+### Identidad mayorista y web
+
+El portal mayorista autentica por email mediante una cookie separada y consulta `clientes_mayoristas`; el e-commerce usa `users` y NextAuth. El endpoint de órdenes usa el usuario autenticado para compradores web y `getClienteSesion()` para el canal mayorista, pero el modelo Prisma `Order` sólo contiene `userId` y `guestEmail`, no un identificador de cliente mayorista. Esto impide asumir una única historia de cliente para todas las compras.
+
+### Controles técnicos que afectan la fiabilidad
+
+- `ensureSchema` ignora errores DDL y marca el ámbito como listo; los nuevos objetos críticos necesitan migraciones verificables, health checks y errores visibles.
+- El webhook WhatsApp procesa el primer `entry` y el primer `change` del payload. Debe revisarse el tratamiento de múltiples entries/changes y la verificación de firma del webhook antes de depender de él para automatizaciones críticas.
+- La ingesta social parsea la fecha con `new Date(value)`; valores Unix numéricos (segundos o milisegundos) necesitan parser explícito y pruebas.
+- La ingesta social normaliza identificadores mediante helper de strings; algunos proveedores pueden entregar IDs numéricos. Aceptar números de forma controlada.
+- El cambio de estado social actualiza el prospecto y luego inserta el evento en sentencias separadas. Debe ser transaccional para que estado e historial no diverjan.
+- El endpoint de historial WhatsApp recibe `limit` del query string sin clamp visible en el código revisado; limitarlo en servidor.
+
+## Backlog de implementación recomendado
+
+| Orden | Entregable | Criterio de aceptación |
+|---|---|---|
+| 0 | Congelar cambios de integración social no esenciales y mantener PR #27 en draft | No se habilitan nuevas capturas/envíos en producción |
+| 1 | Auditoría de esquema real de producción y dependencias | Inventario de tablas, constraints, índices, referencias, conteos y consumidores |
+| 2 | Contrato de identidad y consentimiento | Reglas escritas para normalización, vinculación, conflictos, opt-in, supresión y retención |
+| 3 | Migraciones aditivas verificables para `contacts`, `contact_points`, `contact_source_links`, `contact_consents` y eventos | Migración repetible, rollback documentado, pruebas en base aislada |
+| 4 | Servicio de resolución de identidad en modo observación | Sugiere coincidencias y explica razones; no fusiona ni altera datos existentes |
+| 5 | Cola de revisión de posibles duplicados | Casos ambiguos requieren aprobación; evidencia y auditoría disponibles |
+| 6 | Escritura dual desde una fuente piloto | Nuevos registros conservan tabla legada y crean vínculo central; métricas de consistencia |
+| 7 | Vista unificada de contactos y oportunidades | CRM reúne canales sin duplicar conversaciones ni transacciones |
+| 8 | Asociar órdenes/ventas/presupuestos | Sólo vínculos confiables; ingresos conciliados sin doble conteo |
+| 9 | Agentes con permisos y límites | Acciones reversibles, trazables, con límites y escalamiento humano |
+
+### Primera fuente piloto sugerida
+
+Comenzar por el formulario mayorista, no por Meta/WhatsApp: ya exige un consentimiento limitado para responder, crea solicitud y prospecto en una misma sentencia y tiene un flujo de entrada acotado. La integración con `contacts` puede hacerse aditivamente, conservando ambos registros y guardando el permiso con finalidad exacta: **responder esa consulta**. No habilita campañas ni mensajes promocionales futuros.
+
+Una vez validado ese flujo, incorporar Meta Leads y después WhatsApp bajo reglas de consentimiento específicas. La captación social se vinculará por identidad sólo cuando exista evidencia suficiente; el comentario público por sí solo no concede permiso para un mensaje privado.
+
+## Alcance y límites de esta auditoría
+
+La revisión se basa en archivos del repositorio y no en la base de datos viva. No confirma el estado real de las tablas, políticas configuradas en Meta, contratos de proveedores, variables de entorno ni datos históricos. Las recomendaciones de consentimiento y plataforma deben contrastarse con las políticas vigentes y con asesoramiento legal aplicable antes de habilitar envíos.

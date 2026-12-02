@@ -263,3 +263,41 @@ En ambos casos el sistema debe guardar: vendedor de origen, contacto, productos/
 ### Prioridad inmediata
 
 Antes de agentes de prospección o mensajes automáticos, corregir M2, M3, M4, M6 y M8; luego hacer una compra sandbox documentada desde un teléfono real. No cambiar reglas de precio ni publicar cambios sin revisar la configuración comercial y los precios activos. Esta auditoría se basa en código de la rama y no acredita que las variables, preferencias, cuentas de Mercado Pago, emails, opciones de envío o datos de producción estén correctamente configurados.
+
+
+## Política comercial minorista y mayorista — decisión acordada
+
+Esta política define el comportamiento inicial de la tienda. Los valores de precios y márgenes deben configurarse con datos reales; no se fijan porcentajes de descuento por defecto.
+
+### Canales y acceso
+
+- Mantener una sola tienda y una sola identidad de usuario, con modalidad comercial minorista o mayorista.
+- El acceso minorista es público y muestra el precio minorista.
+- La lista/precio mayorista sólo se muestra cuando corresponde la modalidad mayorista. No exponerla en páginas públicas ni indexables.
+- La condición mayorista se aplica al pedido cuando alcanza el mínimo comercial definido.
+
+### Mínimo mayorista inicial
+
+- Mínimo: **10 unidades por pedido**.
+- Se permite surtido libre: las 10 unidades pueden ser cualquier combinación de productos del catálogo habilitados para venta mayorista.
+- El mínimo se calcula por cantidad total de unidades del pedido, no por SKU ni por unidades iguales.
+- Por debajo de 10 unidades no se aplica la condición mayorista.
+- No excluir categorías o productos en esta primera versión; la regla es general “por ahora”.
+
+### Precio por volumen y protección de margen
+
+- Alcanzar el mínimo habilita la condición mayorista base.
+- Para pedidos de volumen significativamente superior, puede ofrecerse una mejora de precio adicional, pero no se calcula ni aplica automáticamente en esta etapa.
+- La mejora adicional requiere cotización/autorización humana y comprobación del margen real por producto/pedido.
+- No definir porcentajes ni escalas automáticas hasta contar con costos, comisiones, impuestos, logística y margen mínimo configurado.
+- No copiar el precio mayorista sobre el precio minorista compartido del producto. Los dos precios deben mantenerse separados y calcularse desde una fuente de verdad única para catálogo, carrito, checkout, cotización y orden.
+- El servidor debe recalcular elegibilidad, unidades y precio final; nunca confiar en importes enviados por el navegador.
+
+### Pendientes antes de implementación
+
+1. Confirmar si las unidades se cuentan por unidad comercial o por pack/caja cuando existan presentaciones múltiples.
+2. Definir productos no elegibles sólo si en el futuro aparece una excepción comercial.
+3. Definir si el cliente mayorista debe completar una validación inicial de comercio/reventa o si el mínimo de 10 unidades basta para habilitarlo.
+4. Configurar margen mínimo y mecanismo de autorización para cotizaciones especiales.
+
+Esta política registra las decisiones conversadas; no implica que el comportamiento ya esté implementado ni que se haya cambiado el código del checkout.

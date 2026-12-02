@@ -202,7 +202,7 @@ export async function POST(req: NextRequest) {
         // convierten esa reserva en salida física al despachar. No descontar aquí.
         // Minorista conserva el descuento al aprobarse el pago, respetando reservas B2B.
         if (lockedOrder[0].channel !== "mayorista") {
-          for (const item of orderForStock.items) {
+          for (const item of [...orderForStock.items].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
             // El lock de variante serializa este descuento con nuevas reservas B2B.
             const variants: any[] = await tx.$queryRawUnsafe(
               "SELECT stock FROM product_variants WHERE id = $1 FOR UPDATE",

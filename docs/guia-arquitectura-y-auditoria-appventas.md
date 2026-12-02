@@ -229,3 +229,59 @@ El servicio financiero combina transacciones web y ventas offline, pero algunas 
 
 ## 8. Cómo usar este documento
 Antes de proponer cambios en AppVentas, leer esta guía y después comprobar el código actual de los archivos involucrados. Este documento es un mapa de contexto, no sustituye revisar la rama/commit vigente: debe actualizarse cuando cambien modelos, rutas o reglas comerciales.
+
+
+## 9. Profundización del módulo de carga de costos y precios (2 de diciembre de 2026)
+
+### Dónde se encuentra y cómo se usa
+
+La pantalla está integrada en la edición de cada producto: `/admin/productos/[id]/editar`. En esa misma pantalla conviven tres bloques que guardan información por separado:
+
+1. **Variantes:** cada variante tiene nombre, SKU, precio y stock. Al guardar el formulario principal, la página envía cada variante a `PUT /api/variantes/[id]` o `POST /api/variantes`. El campo precio se escribe directamente en `product_variants.price`.
+2. **Fabricante:** bloque independiente `FabricantePanel`.
+3. **Precio inteligente:** bloque independiente `PricingPanel`, debajo del formulario principal. No forma parte del submit del formulario de edición.
+
+### Flujo real de Precio inteligente
+
+1. Al montar, consulta `GET /api/precio-config` para traer márgenes y recargos, y `GET /api/productos/[id]/precio` para recuperar costo, precios por segmento, banderas manuales e historial.
+2. El administrador ingresa un único costo para el producto.
+3. Para cada segmento calcula automáticamente: `costo × (1 + recargo/100)`. Los porcentajes globales se configuran en Configuración general → Márgenes de precio.
+4. Se puede pasar cada segmento a edición manual, volver a automático o elegir un redondeo sugerido. Los redondeos disponibles elevan el precio al siguiente múltiplo de $10, $50, $100 o $500.
+5. Muestra una rentabilidad calculada como `(precio - costo) / precio × 100`, que es margen sobre venta, aunque la regla de sugerencia es un recargo sobre costo.
+6. Muestra precios minoristas teóricos por medio de pago, calculados sobre el precio minorista efectivo.
+7. Al pulsar Guardar precios, envía costo, tres precios, flags manuales y precios por medio de pago a `POST /api/productos/[id]/precio`. Ese endpoint hace upsert exclusivamente en `product_pricing` y agrega historial para costo y los tres precios por segmento.
+
+**Consecuencia:** el botón Guardar precios del panel no modifica `product_variants.price`. Para modificar el precio publicado hay que editar el precio de la variante o ejecutar una de las acciones de sincronización masiva. El guardado de la ficha de costos y el guardado de variantes son independientes.
+
+### Configuración global
+
+En `/admin/configuracion`, el bloque “Márgenes de precio” guarda en `catalog_config` con clave `pricing_config`:
+- Recargos sobre costo: minorista, mayorista y distribuidor (defaults 45%, 25% y 15%; rango de UI 1–80%).
+- Recargos por medio de pago: efectivo, transferencia, débito, crédito 1/3/6 cuotas, MercadoPago y e-cheq.
+
+Cambiar estos porcentajes no recalcula automáticamente todos los productos guardados ni los precios de las variantes. Afecta las sugerencias que se calculen después y los cálculos del cotizador que consultan la configuración.
+
+En el mismo apartado de configuración existe “Modo de la tienda”: activa un flag global `modoMayorista` y configura un pedido mínimo monetario. Ese flag de presentación no equivale por sí solo a un motor de precios separado por cliente. La sincronización de precios a variantes sigue siendo una operación distinta.
+
+### Riesgos adicionales observados en la implementación
+
+- El costo y los precios por segmento están a nivel producto, pero el precio de venta publicado está a nivel variante. No hay costo individual por variante en este panel.
+- El panel no verifica `res.ok` en la respuesta del POST antes de mostrar el estado “Precios guardados”; un error HTTP podría no comunicarse correctamente en pantalla.
+- La configuración global permite guardar porcentajes, pero no hay recálculo automático de fichas existentes al cambiarla.
+- Los precios por medio de pago se calculan desde el precio minorista efectivo, pero no son los precios que la tienda pública usa como precio base de la variante.
+- El formulario principal de edición de producto y el panel de precios son independientes. Guardar uno no guarda el otro.
+- Las acciones masivas `aplicar-mayorista` y `recalcular-minorista` escriben en todas las variantes vinculadas al producto, sin distinguir variante, y pueden reemplazar precios que se hayan ajustado manualmente en la edición del producto.
+- `recalcular-minorista` calcula el precio minorista desde el mayorista y lo copia a las variantes. No usa el precio minorista manual de cada ficha como origen.
+- `aplicar-mayorista` copia el mayorista de producto a todas las variantes, por lo que puede hacer que variantes que tenían precios diferentes pasen a tener el mismo precio.
+- La API `POST /api/productos/[id]/precio` registra historial de costo y precios por segmento, pero no se observó validación de negocio para impedir costos/precios negativos o inconsistentes en el servidor.
+
+### Regla de seguridad recomendada antes de modificar código
+
+No ejecutar ni automatizar las dos acciones masivas actuales hasta definir explícitamente la fuente de verdad y el comportamiento por variante. El cambio de arquitectura debería preservar simultáneamente:
+- costo y precios por canal;
+- precio propio de cada variante cuando corresponda;
+- precio minorista visible para público minorista;
+- precio mayorista visible solo para clientes mayoristas autorizados;
+- catálogo y cotizador coherentes con el mismo resolvedor de precios.
+
+Esta profundización se basa en lectura estática de los archivos `PricingPanel.tsx`, `productos/[id]/editar/page.tsx`, `configuracion/page.tsx`, `precio-config/route.ts`, `productos/[id]/precio/route.ts`, `productos/recalcular-minorista/route.ts`, `productos/aplicar-mayorista/route.ts`, `pricing.service.ts` y `cotizador.service.ts`. No se ejecutaron acciones en la base productiva ni se alteraron precios.

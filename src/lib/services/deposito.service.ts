@@ -361,23 +361,11 @@ export async function cerrarPreparacion(orderId: string): Promise<{ ok: boolean;
         orderId
       );
       if (!saved.length) return { ok: false, error: "No se pudo guardar la liquidación final" };
-      const paidRows: any[] = await tx.$queryRawUnsafe(
-        "SELECT COALESCE(SUM(amount), 0)::numeric AS paid FROM transactions WHERE \"orderId\" = $1 AND status = 'APPROVED'",
+      // La liquidación no confirma pagos: los cobros mayoristas se registran
+      // por administración en el ledger manual, nunca desde transacciones MP.
+      await tx.$executeRawUnsafe(
+        "UPDATE wholesale_order_settlements SET status = 'PENDING', updated_at = now() WHERE order_id = $1",
         orderId
-      );
-      const paid = Number(paidRows[0]?.paid ?? 0);
-      const finalAmount = Number(saved[0].total);
-      const paymentState = paid >= finalAmount - 0.01 && paid <= finalAmount + 0.01
-        ? "PAID" : paid > finalAmount + 0.01 ? "OVERPAID" : paid > 0 ? "PARTIAL" : "PENDING";
-      await tx.$executeRawUnsafe(
-        "UPDATE wholesale_order_settlements SET status = $2, updated_at = now() WHERE order_id = $1",
-        orderId, paymentState
-      );
-      // El webhook de pago valida contra orders.total: sincronizar el total final
-      // dentro de esta misma transacción y conservar el snapshot inmutable.
-      await tx.$executeRawUnsafe(
-        'UPDATE orders SET subtotal = $2, total = $3, "updatedAt" = now() WHERE id = $1',
-        orderId, saved[0].subtotal, saved[0].total
       );
     }
 

@@ -37,23 +37,34 @@ export async function POST(req: NextRequest) {
     }
 
     await ensureSchema("captacion");
+    // Una única sentencia PostgreSQL mantiene la solicitud y el prospecto
+    // sincronizados: si falla cualquiera de los dos INSERT, no queda un lead huérfano.
     const rows: any[] = await (prisma as any).$queryRawUnsafe(
-      "INSERT INTO mayorista_solicitudes (nombre, empresa, telefono, email, mensaje, segmento, intereses, provincia, origen, consentimiento_contacto) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
+      `WITH solicitud AS (
+        INSERT INTO mayorista_solicitudes
+          (nombre, empresa, telefono, email, mensaje, segmento, intereses, provincia, origen, consentimiento_contacto)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        RETURNING id
+      ),
+      prospecto AS (
+        INSERT INTO prospectos
+          (nombre, rubro, telefono, email, provincia, notas, osm_id, estado, tipo_cliente, perfil_id, segmento, origen, evidencia)
+        SELECT $11,$12,$13,$14,$15,$16,$17,'nuevo',$18,'mates-regionales',$19,$20,$21::jsonb
+        FROM solicitud
+        RETURNING id
+      )
+      SELECT solicitud.id FROM solicitud INNER JOIN prospecto ON TRUE`,
       nombre, empresa || null, telefono || null, email || null, mensaje || null,
-      segmento, intereses || null, provincia || null, origen, consentimiento
+      segmento, intereses || null, provincia || null, origen, consentimiento,
+      nombre, empresa || segmento, telefono || null, email || null, provincia || null,
+      mensaje || intereses || null, "web-lead/" + randomUUID(),
+      segmento === "comprador_particular" ? "particular" : "revendedor",
+      segmento, origen,
+      JSON.stringify({ intereses, consentimiento_contacto: true })
     );
 
     const id = Number(rows[0]?.id);
-    if (id) {
-      const tipoCliente = segmento === "comprador_particular" ? "particular" : "revendedor";
-      await (prisma as any).$executeRawUnsafe(
-        "INSERT INTO prospectos (nombre, rubro, telefono, email, provincia, notas, osm_id, estado, tipo_cliente, perfil_id, segmento, origen, evidencia) VALUES ($1,$2,$3,$4,$5,$6,$7,'nuevo',$8,'mates-regionales',$9,$10,$11::jsonb)",
-        nombre, empresa || segmento, telefono || null, email || null, provincia || null,
-        mensaje || intereses || null, "web-lead/" + id + "/" + randomUUID(),
-        tipoCliente, segmento, origen,
-        JSON.stringify({ solicitud_id: id, intereses, consentimiento_contacto: true })
-      );
-    }
+    if (!id) throw new Error("No se pudo confirmar el registro del prospecto.");
     return NextResponse.json({ ok: true, id }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "No pudimos registrar la solicitud. Intentá nuevamente." }, { status: 500 });

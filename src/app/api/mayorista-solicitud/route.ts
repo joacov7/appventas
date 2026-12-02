@@ -37,6 +37,45 @@ export async function POST(req: NextRequest) {
     }
 
     await ensureSchema("captacion");
+
+    // ensureSchema conserva compatibilidad con ámbitos históricos que toleran
+    // DDL preexistente. Antes de escribir, verificamos explícitamente que las
+    // columnas críticas de esta landing estén disponibles en la base activa.
+    const columnasRequeridas = [
+      ["mayorista_solicitudes", "segmento"],
+      ["mayorista_solicitudes", "intereses"],
+      ["mayorista_solicitudes", "provincia"],
+      ["mayorista_solicitudes", "origen"],
+      ["mayorista_solicitudes", "consentimiento_contacto"],
+      ["prospectos", "tipo_cliente"],
+      ["prospectos", "perfil_id"],
+      ["prospectos", "segmento"],
+      ["prospectos", "origen"],
+      ["prospectos", "evidencia"],
+    ];
+    const columnasDisponibles: any[] = await (prisma as any).$queryRawUnsafe(
+      `SELECT table_name, column_name
+       FROM information_schema.columns
+       WHERE table_schema = current_schema()
+         AND (table_name, column_name) IN (${columnasRequeridas.map((_, i) => `(${i * 2 + 1}, ${i * 2 + 2})`).join(", ")})`,
+      ...columnasRequeridas.flat()
+    );
+    if (columnasDisponibles.length !== columnasRequeridas.length) {
+      throw new Error("El esquema de captación no quedó actualizado; faltan columnas requeridas.");
+    }
+
+    const columnasContacto: any[] = await (prisma as any).$queryRawUnsafe(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = current_schema()
+         AND table_name = 'mayorista_solicitudes'
+         AND column_name IN ('telefono', 'email')
+         AND is_nullable = 'YES'`
+    );
+    if (columnasContacto.length !== 2) {
+      throw new Error("El esquema de captación requiere permitir solicitudes con un solo medio de contacto.");
+    }
+
     // Una única sentencia PostgreSQL mantiene la solicitud y el prospecto
     // sincronizados: si falla cualquiera de los dos INSERT, no queda un lead huérfano.
     const rows: any[] = await (prisma as any).$queryRawUnsafe(

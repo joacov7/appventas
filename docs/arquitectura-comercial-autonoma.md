@@ -1,0 +1,125 @@
+# Arquitectura comercial autónoma — diagnóstico inicial
+
+Fecha: 2026-12-02  
+Alcance: revisión estática del código en la rama `feat/mate-prospect-capture` (PR #27). No se consultó la base de datos de producción ni se ejecutaron migraciones.
+
+## Objetivo
+
+Construir AppVentas como una operación comercial progresivamente autónoma: detectar oportunidades, calificarlas, conversar, convertir, cobrar, entregar, fidelizar y aprender de resultados, con límites de autorización y supervisión humana.
+
+La condición previa es que los módulos compartan una identidad comercial coherente. No alcanza con sumar agentes que lean bases de datos separadas.
+
+## Diagnóstico confirmado en código
+
+Hoy conviven varias representaciones de una persona o comercio:
+
+| Área | Tabla / modelo | Identificador actual | Uso observado |
+|---|---|---|---|
+| Captación B2B/OSM/manual | `prospectos` | `id` serial; `osm_id` único | Cartera, enriquecimiento, estado y seguimientos |
+| Captación social | `social_prospects` | `id`; único `platform + externalCommentId` | Comentarios públicos, intención, score y permiso de contacto |
+| Meta Ads | `meta_leads` | `id` serial | Leads por campaña |
+| WhatsApp | `whatsapp_contactos` | `wa_id` | Segmento, nombre, etapa y estado operativo del bot |
+| Portal mayorista | `clientes_mayoristas` | `id`; email único | Login, aprobación y cuenta mayorista |
+| Tienda / autenticación | Prisma `User` → `users` | `id`; email único | Cuenta web y relación con órdenes |
+| Comercio web | `orders` | `id`; `userId` opcional / `guestEmail` | Pedidos web |
+| Ventas fuera de la web | `ventas` | `id` serial | Ventas manuales/WhatsApp/mostrador; guarda nombre, email y teléfono como texto |
+| Presupuestos | `presupuestos` | `id` serial | Cotizaciones; no se observa una FK a un cliente canónico |
+| Marketing | newsletter, referidos, carritos y reposición | principalmente email | Suscripciones y automatizaciones asociadas a email |
+
+### Flujos y límites actuales
+
+1. El endpoint de captación social guarda comentarios en `social_prospects`; no hay una relación estructural con `prospectos`, `meta_leads`, `whatsapp_contactos` o `clientes_mayoristas`.
+2. La landing mayorista crea una solicitud y también una fila en `prospectos`. La cuenta de portal mayorista se crea por otro flujo y tiene su propia tabla.
+3. El pipeline de `/api/ventas/pipeline` no es un pipeline global: obtiene conversaciones desde `whatsapp_mensajes` y etapa desde `whatsapp_contactos`.
+4. El webhook WhatsApp procesa mensajes por `wa_id`; el historial también se agrupa por ese valor. En el código revisado no aparece una asociación con un cliente global.
+5. Las órdenes web se vinculan opcionalmente a `users`; los invitados conservan `guestEmail` y dirección en JSON. No hay vínculo directo observado con prospectos, leads o contactos de WhatsApp.
+6. La tabla `ventas` registra datos de cliente como texto libre, no como FK. Los presupuestos aceptados generan una venta idempotente por `presupuesto_id`, pero la venta no queda asociada a una identidad compartida.
+7. `clientes_mayoristas` y `users` son dos sistemas de cuenta distintos. No se debe asumir que el mismo email implica una misma cuenta sin una regla explícita de vinculación.
+
+## Problemas que bloquean la autonomía
+
+- **Identidad fragmentada:** el mismo teléfono/email/usuario social puede existir en varias tablas sin vínculo.
+- **Embudo dividido:** el pipeline de WhatsApp no muestra necesariamente prospectos sociales, Meta Ads o leads de la captación B2B.
+- **Conversión sin continuidad:** una venta puede no poder atribuirse con certeza al prospecto, campaña, conversación o cliente que la originó.
+- **Memoria incompleta:** el bot consulta historial WhatsApp y configuración/catálogo, pero no un historial comercial unificado de compras, presupuestos, incidencias y preferencias.
+- **Analítica parcial:** las ventas web y ventas externas están separadas; cualquier métrica consolidada debe evitar doble conteo.
+- **Riesgo operativo del esquema:** `ensureSchema` captura e ignora errores de cada sentencia y luego marca el ámbito como listo. Eso puede ocultar una creación/alteración fallida; antes de depender de nuevas tablas críticas, hay que mejorar observabilidad y verificación del esquema.
+
+## Arquitectura objetivo propuesta
+
+### 1. Identidad canónica: Contact
+
+Crear una entidad central `contacts` (nombre provisional) como identidad comercial, no como reemplazo inmediato de los usuarios de autenticación.
+
+Campos conceptuales iniciales:
+- `id` UUID/CUID estable.
+- `display_name`, `company_name`, `contact_type` (persona, comercio, empresa).
+- `lifecycle_stage` (lead, calificado, cliente, inactivo; separado del estado de cada oportunidad).
+- `created_at`, `updated_at`, `merged_into_id` para fusiones auditables si se necesitan.
+
+### 2. Identificadores y canales: ContactPoint
+
+Tabla `contact_points` para múltiples identidades por contacto:
+- tipo: email, teléfono/WhatsApp, Instagram, Facebook, cuenta web u otro identificador externo.
+- valor normalizado y valor original.
+- plataforma/proveedor y verificación.
+- estado de permiso/consentimiento por canal, finalidad, fuente y fecha.
+
+No usar nombre de persona o nombre de comercio como clave de deduplicación. Email y teléfono sirven como señales, pero los conflictos y números compartidos requieren revisión.
+
+### 3. Origen y oportunidades
+
+- Mantener cada fuente original (Meta, comentario social, OSM, formulario, WhatsApp) como registro de procedencia.
+- Incorporar `contact_id` nullable a los registros fuente durante la transición.
+- Unificar oportunidades comerciales en un concepto de `opportunities`/pipeline con etapa, responsable, importe esperado, próxima acción, origen y timestamps.
+- Una conversación WhatsApp es una interacción/canal, no la identidad ni la oportunidad por sí sola.
+- Conservar eventos de actividad y cambios de estado para trazabilidad.
+
+### 4. Transacciones y posventa
+
+- Relacionar órdenes web, ventas externas, presupuestos y pagos con `contact_id` cuando se identifique de forma fiable.
+- Mantener `User` y `clientes_mayoristas` como credenciales/cuentas durante la primera etapa; asociarlas al contacto después de resolver reglas de vinculación.
+- No convertir ventas antiguas en relaciones confirmadas basándose solamente en coincidencias débiles.
+
+### 5. Memoria comercial y agentes
+
+Los agentes deben consultar una vista/servicio de contexto compartido que reúna:
+- datos y canales verificados;
+- permisos de contacto y finalidad;
+- oportunidades y conversaciones;
+- presupuestos, pedidos, ventas y pagos;
+- productos/intereses, incidencias y postventa;
+- origen, atribución y resultados de cada acción.
+
+Cada acción autónoma debe tener política de autorización, presupuesto/cupo, registro de decisión, resultado y mecanismo de reversión o escalamiento.
+
+## Migración segura por etapas
+
+1. **Inventario de producción (solo lectura):** obtener conteos, constraints, índices, columnas reales, duplicados por email/teléfono y referencias existentes. No inferir el estado real de producción desde DDL.
+2. **Modelo aditivo:** crear contactos, puntos de contacto, vínculos de origen y eventos sin borrar ni renombrar tablas existentes.
+3. **Resolución de identidad:** normalización de emails/teléfonos; reglas deterministas conservadoras; cola de posibles duplicados para revisión humana.
+4. **Escritura dual controlada:** nuevos registros crean/actualizan contacto y conservan escritura en el módulo legado; comparar resultados y monitorear fallos.
+5. **Lectura unificada:** CRM/pipeline consulta contactos y oportunidades compartidos; conservar rutas y pantallas existentes durante la transición.
+6. **Vincular transacciones:** asociar órdenes/ventas/presupuestos sólo con coincidencias confiables y trazables.
+7. **Retiro gradual:** recién con métricas y auditoría, reducir dependencias de tablas/flows antiguos.
+
+## Decisiones que no se deben tomar todavía
+
+- No fusionar `User` con `clientes_mayoristas` sin definir cómo se vinculan contraseñas, sesiones, aprobaciones y pedidos históricos.
+- No borrar ni consolidar `prospectos`, `social_prospects` o `meta_leads` antes de medir volumen, duplicados y dependencias.
+- No enlazar automáticamente por nombre.
+- No otorgar permiso de contacto por el mero hecho de que exista un registro o comentario público.
+- No automatizar DMs, descuentos, precios, gasto publicitario ni compromisos comerciales sin políticas y límites explícitos.
+
+## Próximas verificaciones necesarias
+
+- Inspeccionar DDL real de producción y estado de migraciones Prisma.
+- Revisar todos los consumidores de `prospectos`, `meta_leads`, `whatsapp_contactos`, `ventas` y `clientes_mayoristas`.
+- Confirmar el esquema y el origen de `meta_leads` y de las campañas.
+- Identificar si existen procesos de checkout/webhook que completen o modifiquen pedidos y pagos fuera del endpoint revisado.
+- Definir el contrato de identidad y consentimiento antes de implementar escrituras.
+- Añadir pruebas para deduplicación, contactos compartidos, cambios de email/teléfono, conversión de lead a cliente y trazabilidad de ventas.
+
+## Estado
+
+Este documento es un diagnóstico de código y una propuesta de arquitectura. No se ejecutaron consultas sobre producción, no se modificó el esquema de base de datos, no se fusionó el PR #27 y no se realizó despliegue.

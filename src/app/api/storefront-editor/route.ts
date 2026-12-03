@@ -47,8 +47,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Solicitud inválida" }, { status: 400 });
     }
     const config = body.config;
-    if (config.heroIntervalSeconds !== undefined && ![3, 5, 7, 10, 15].includes(Number(config.heroIntervalSeconds))) {
-      return NextResponse.json({ error: "El intervalo del slideshow debe ser de 3, 5, 7, 10 o 15 segundos" }, { status: 400 });
+    if (config.heroIntervalSeconds !== undefined && (!Number.isInteger(Number(config.heroIntervalSeconds)) || Number(config.heroIntervalSeconds) < 2 || Number(config.heroIntervalSeconds) > 30)) {
+      return NextResponse.json({ error: "El intervalo del slideshow debe estar entre 2 y 30 segundos" }, { status: 400 });
     }
     const validColor = (v: unknown) => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
     if (!validColor(config.theme?.primary) || !validColor(config.theme?.secondary) ||

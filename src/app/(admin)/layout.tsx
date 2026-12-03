@@ -73,7 +73,8 @@ const GRUPOS = [
     { href: "/admin/whatsapp", label: "Bot WhatsApp", icon: MessageCircle },
     { href: "/admin/telegram", label: "Avisos Telegram", icon: Bell },
     { href: "/admin/configuracion", label: "Configuración", icon: Settings },
-    { href: "/admin/personalizar", label: "Personalizar tienda", icon: Paintbrush },
+    { href: "/admin/personalizar", label: "Personalizar tienda minorista", icon: Paintbrush },
+    { href: "/admin/personalizar-mayorista", label: "Personalizar tienda mayorista", icon: Paintbrush },
   ] },
 ];
 

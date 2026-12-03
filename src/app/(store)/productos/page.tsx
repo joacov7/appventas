@@ -6,6 +6,7 @@ import { CatalogoControls } from "@/components/store/CatalogoControls";
 import { SearchX } from "lucide-react";
 import { Aclaraciones } from "@/components/Aclaraciones";
 import Link from "next/link";
+import { loadStoreConfig } from "@/lib/store-config";
 
 const PAGE_SIZE = 24;
 
@@ -93,6 +94,10 @@ function linkCon(sp: Record<string, string | undefined>, cambios: Record<string,
 export default async function ProductosPage({ searchParams }: Props) {
   const sp = await searchParams;
   const { category, search, sort } = sp;
+  const storeConfig = await loadStoreConfig();
+  const wholesaleDesign = storeConfig.modoMayorista ? storeConfig.storefrontWholesale : null;
+  const theme = wholesaleDesign?.theme;
+  const showCategories = !storeConfig.modoMayorista || wholesaleDesign?.sections?.categories !== false;
   const page = Math.max(1, Number(sp.page) || 1);
 
   const [{ ids, total }, categories] = await Promise.all([
@@ -103,15 +108,15 @@ export default async function ProductosPage({ searchParams }: Props) {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="mx-auto max-w-7xl px-3 py-6 sm:px-6 sm:py-10 lg:px-8">
-      <h1 className="mb-4 text-2xl font-bold tracking-tight text-gray-900 sm:mb-6 sm:text-3xl">Catálogo</h1>
+    <div className="mx-auto max-w-7xl px-3 py-6 sm:px-6 sm:py-10 lg:px-8" style={theme ? { backgroundColor: theme.background, color: theme.text } : undefined}>
+      <h1 className="mb-4 text-2xl font-bold tracking-tight sm:mb-6 sm:text-3xl" style={theme ? { color: theme.primary } : undefined}>Catálogo</h1>
 
       <Suspense fallback={<div className="h-12 mb-6" />}>
         <CatalogoControls />
       </Suspense>
 
-      {/* Filtros por categoría */}
-      <div className="flex flex-nowrap gap-2 mb-4 overflow-x-auto pb-2 -mx-1 px-1" aria-label="Filtrar por categoría">
+      {/* Filtros por categoría: respetan la visibilidad configurada para cada canal */}
+      {showCategories && <div className="flex flex-nowrap gap-2 mb-4 overflow-x-auto pb-2 -mx-1 px-1" aria-label="Filtrar por categoría">
         <Link
           href={linkCon(sp, { category: undefined, page: undefined })}
           aria-current={!category ? "page" : undefined}
@@ -137,7 +142,7 @@ export default async function ProductosPage({ searchParams }: Props) {
             {cat.name}
           </Link>
         ))}
-      </div>
+      </div>}
 
       {/* Contador de resultados */}
       <p className="text-sm text-gray-500 mb-6">

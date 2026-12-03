@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Monitor, Smartphone, Save, Send, RotateCcw, Palette, Image as ImageIcon, Menu as MenuIcon, LayoutTemplate } from "lucide-react";
+import { Eye, Monitor, Smartphone, Save, Send, RotateCcw, Palette, Image as ImageIcon, Menu as MenuIcon, ArrowUp, ArrowDown } from "lucide-react";
 import { MediaUpload } from "@/components/ui/MediaUpload";
 
 type MenuItem = { id: string; label: string; href: string; enabled: boolean };
@@ -63,6 +63,12 @@ export default function PersonalizarTiendaPage() {
     setConfig(c => ({ ...c, heroSlides: c.heroSlides.map(s => s.id === id ? { ...s, ...patch } : s) }));
   const updateMenu = (id: string, patch: Partial<MenuItem>) =>
     setConfig(c => ({ ...c, menuItems: c.menuItems.map(m => m.id === id ? { ...m, ...patch } : m) }));
+  const moveMenu = (index: number, direction: -1 | 1) => setConfig(c => {
+    const next = [...c.menuItems]; const target = index + direction;
+    if (target < 0 || target >= next.length) return c;
+    [next[index], next[target]] = [next[target], next[index]];
+    return { ...c, menuItems: next };
+  });
 
   async function persist(action: "saveDraft" | "publish") {
     setSaving(true); setMessage("");
@@ -116,7 +122,7 @@ export default function PersonalizarTiendaPage() {
             </div>}
             {tab === "menu" && <div className="space-y-4">
               <div><h2 className="font-semibold text-slate-900">Navegación de la tienda</h2><p className="mt-1 text-xs text-slate-500">Elegí qué enlaces aparecen en el menú. Los destinos de las funciones existentes se mantienen protegidos.</p></div>
-              {config.menuItems.map((item,index)=><div key={item.id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3"><span className="w-5 text-xs text-slate-400">{index+1}</span><div className="min-w-0 flex-1 space-y-1"><input value={item.label} onChange={e=>updateMenu(item.id,{label:e.target.value})} className="w-full border-0 p-0 text-sm font-semibold text-slate-800 focus:ring-0"/><p className="text-xs text-slate-400">{item.href}</p></div><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={item.enabled} onChange={e=>updateMenu(item.id,{enabled:e.target.checked})}/> Mostrar</label></div>)}
+              {config.menuItems.map((item,index)=><div key={item.id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3"><span className="w-5 text-xs text-slate-400">{index+1}</span><div className="flex flex-col"><button type="button" disabled={index===0} onClick={()=>moveMenu(index,-1)} className="p-0.5 text-slate-400 disabled:opacity-20" aria-label="Mover arriba"><ArrowUp size={13}/></button><button type="button" disabled={index===config.menuItems.length-1} onClick={()=>moveMenu(index,1)} className="p-0.5 text-slate-400 disabled:opacity-20" aria-label="Mover abajo"><ArrowDown size={13}/></button></div><div className="min-w-0 flex-1 space-y-1"><input value={item.label} onChange={e=>updateMenu(item.id,{label:e.target.value})} className="w-full border-0 p-0 text-sm font-semibold text-slate-800 focus:ring-0"/><p className="text-xs text-slate-400">{item.href}</p></div><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={item.enabled} onChange={e=>updateMenu(item.id,{enabled:e.target.checked})}/> Mostrar</label></div>)}
               <div className="space-y-2 border-t border-slate-100 pt-4"><h3 className="text-sm font-semibold text-slate-800">Inicio</h3>{([{key:"categories",label:"Categorías"},{key:"featured",label:"Productos destacados"}] as const).map(s=><label key={s.key} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-700"><span>{s.label}</span><input type="checkbox" checked={config.sections[s.key]} onChange={e=>setConfig(c=>({...c,sections:{...c.sections,[s.key]:e.target.checked}}))}/></label>)}</div>
             </div>}
           </div>

@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { Store, LogOut, Home, ShoppingBag, ClipboardList } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -38,7 +40,7 @@ export function PortalHeader() {
           <Link href="/portal" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium opacity-80 transition hover:opacity-100">
             <Home size={20} /><span>Inicio</span>
           </Link>
-          <Link href="/productos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 transition hover:text-emerald-700">
+          <Link href="/productos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium opacity-80 transition hover:opacity-100">
             <ShoppingBag size={20} /><span>Catálogo</span>
           </Link>
           <Link href="/portal/pedidos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 transition hover:text-emerald-700">

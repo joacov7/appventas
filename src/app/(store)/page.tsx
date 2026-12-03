@@ -93,8 +93,8 @@ export default async function HomePage() {
             {categories.map((cat: any) => (
               <Link key={cat.id} href={`/productos?category=${cat.slug}`} className="group flex flex-col items-center gap-2">
                 <div className="aspect-square w-full rounded-full overflow-hidden border-2 transition-colors flex items-center justify-center" style={{ borderColor: theme.secondary, backgroundColor: theme.secondary }}>
-                  {cat.imagen ? (
-                    <img src={cat.imagen} alt={cat.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                  {(design?.categoryImages?.[cat.slug] || cat.imagen) ? (
+                    <img src={design?.categoryImages?.[cat.slug] || cat.imagen} alt={cat.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                   ) : (
                     <span className="text-3xl">🧉</span>
                   )}

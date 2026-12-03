@@ -14,11 +14,12 @@ async function ensureTable() {
 export async function GET() {
   try {
     await ensureTable();
-    const [rows, designRows]: any[][] = await Promise.all([
+    const [rows, designRows, wholesaleRows]: any[][] = await Promise.all([
       (prisma as any).$queryRawUnsafe(`SELECT config FROM catalog_config WHERE tipo = $1`, KEY),
       (prisma as any).$queryRawUnsafe(`SELECT config FROM catalog_config WHERE tipo = $1`, "storefront_published"),
+      (prisma as any).$queryRawUnsafe(`SELECT config FROM catalog_config WHERE tipo = $1`, "storefront_wholesale_published"),
     ]);
-    return NextResponse.json({ ...(rows[0]?.config ?? {}), storefront: designRows[0]?.config ?? null });
+    return NextResponse.json({ ...(rows[0]?.config ?? {}), storefront: designRows[0]?.config ?? null, storefrontWholesale: wholesaleRows[0]?.config ?? null });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message }, { status: 500 });
   }

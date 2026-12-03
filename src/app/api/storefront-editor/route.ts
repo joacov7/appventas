@@ -7,6 +7,7 @@ import { ensureSchema } from "@/lib/db/schema";
 
 const DRAFT_KEY = "storefront_draft";
 const PUBLISHED_KEY = "storefront_published";
+const PREVIOUS_KEY = "storefront_previous";
 
 async function ensureTable() {
   await ensureSchema("config");
@@ -31,8 +32,8 @@ export async function GET() {
   if (!(await isAdmin())) return NextResponse.json({ error: "Sin autorización" }, { status: 401 });
   try {
     await ensureTable();
-    const [draft, published] = await Promise.all([readConfig(DRAFT_KEY), readConfig(PUBLISHED_KEY)]);
-    return NextResponse.json({ draft, published });
+    const [draft, published, previous] = await Promise.all([readConfig(DRAFT_KEY), readConfig(PUBLISHED_KEY), readConfig(PREVIOUS_KEY)]);
+    return NextResponse.json({ draft, published, previous });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message ?? "No se pudo cargar la configuración" }, { status: 500 });
   }
@@ -58,7 +59,11 @@ export async function POST(req: NextRequest) {
     }
     await ensureTable();
     await writeConfig(DRAFT_KEY, config);
-    if (body.action === "publish") await writeConfig(PUBLISHED_KEY, config);
+    if (body.action === "publish") {
+      const currentPublished = await readConfig(PUBLISHED_KEY);
+      if (currentPublished) await writeConfig(PREVIOUS_KEY, currentPublished);
+      await writeConfig(PUBLISHED_KEY, config);
+    }
     return NextResponse.json({ ok: true, published: body.action === "publish" });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message ?? "No se pudo guardar" }, { status: 500 });

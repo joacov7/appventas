@@ -40,6 +40,7 @@ function normalize(raw: any): Config {
 export default function PersonalizarTiendaPage() {
   const [config, setConfig] = useState<Config>(DEFAULT);
   const [published, setPublished] = useState<Config | null>(null);
+  const [previous, setPrevious] = useState<Config | null>(null);
   const [categories, setCategories] = useState<{id:string;name:string;slug:string;imageUrl:string|null}[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -54,6 +55,7 @@ export default function PersonalizarTiendaPage() {
       if (!r.ok) throw new Error(data.error || "No se pudo cargar");
       setConfig(normalize(data.draft ?? data.published));
       setPublished(data.published ? normalize(data.published) : null);
+      setPrevious(data.previous ? normalize(data.previous) : null);
     }).catch(e => setMessage(e.message)).finally(() => setLoading(false));
   }, []);
 
@@ -90,7 +92,7 @@ export default function PersonalizarTiendaPage() {
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div><p className="text-xs font-bold uppercase tracking-[.18em] text-slate-400">Tienda online</p><h1 className="mt-1 text-2xl font-bold text-slate-950">Personalizar tienda</h1><p className="mt-1 text-sm text-slate-500">Editá la identidad visual, las imágenes y la navegación sin tocar el código.</p></div>
         <div className="flex flex-wrap gap-2">
-          <button onClick={() => { setConfig(published ?? DEFAULT); setMessage("Se restauró la última versión publicada en el editor."); }} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700"><RotateCcw size={16}/> Descartar</button>
+          <button onClick={() => { setConfig(published ?? DEFAULT); setMessage("Se restauró la última versión publicada en el editor."); }} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700"><RotateCcw size={16}/> Descartar</button>{previous && <button onClick={() => { setConfig(previous); setMessage("Se cargó la versión publicada anterior. Publicala para aplicarla."); }} className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800">Restaurar versión anterior</button>}
           <button onClick={() => persist("saveDraft")} disabled={saving} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50"><Save size={16}/> Guardar borrador</button>
           <button onClick={() => persist("publish")} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Send size={16}/> Publicar cambios</button>
         </div>

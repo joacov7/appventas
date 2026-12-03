@@ -10,6 +10,7 @@ type Config = {
   theme: { primary: string; secondary: string; background: string; text: string; accent: string };
   menuItems: MenuItem[];
   heroSlides: HeroSlide[];
+  heroIntervalSeconds: number;
   sections: { categories: boolean; featured: boolean };
   categoryImages: Record<string, string>;
 };
@@ -22,6 +23,7 @@ const DEFAULT: Config = {
     { id: "wholesale", label: "Acceso mayoristas", href: "/portal", enabled: true },
     { id: "contact", label: "Contacto", href: "/contacto", enabled: false },
   ],
+  heroIntervalSeconds: 5,
   heroSlides: [{ id: "hero-1", title: "Productos regionales para tu negocio", subtitle: "Encontrá calidad, variedad y precios mayoristas.", imageUrl: "", buttonText: "Ver catálogo", buttonUrl: "/productos", enabled: true }],
   sections: { categories: true, featured: true },
   categoryImages: {},
@@ -32,6 +34,7 @@ function normalize(raw: any): Config {
     theme: { ...DEFAULT.theme, ...(raw?.theme ?? {}) },
     menuItems: Array.isArray(raw?.menuItems) ? raw.menuItems : DEFAULT.menuItems,
     heroSlides: Array.isArray(raw?.heroSlides) && raw.heroSlides.length ? raw.heroSlides : DEFAULT.heroSlides,
+    heroIntervalSeconds: [3, 5, 7, 10, 15].includes(Number(raw?.heroIntervalSeconds)) ? Number(raw.heroIntervalSeconds) : DEFAULT.heroIntervalSeconds,
     sections: { ...DEFAULT.sections, ...(raw?.sections ?? {}) },
     categoryImages: raw?.categoryImages ?? {},
   };
@@ -85,6 +88,14 @@ export default function PersonalizarTiendaPage() {
   }
 
   const activeMenu = useMemo(() => config.menuItems.filter(m => m.enabled), [config.menuItems]);
+  const activeSlides = useMemo(() => config.heroSlides.filter(s => s.enabled), [config.heroSlides]);
+  const [previewSlideIndex, setPreviewSlideIndex] = useState(0);
+  useEffect(() => {
+    setPreviewSlideIndex(0);
+    if (activeSlides.length <= 1) return;
+    const timer = window.setInterval(() => setPreviewSlideIndex(i => (i + 1) % activeSlides.length), config.heroIntervalSeconds * 1000);
+    return () => window.clearInterval(timer);
+  }, [activeSlides.length, config.heroIntervalSeconds]);
   if (loading) return <div className="p-8 text-sm text-slate-500">Cargando editor visual...</div>;
 
   return (
@@ -109,7 +120,8 @@ export default function PersonalizarTiendaPage() {
               {([{key:"primary",label:"Color principal"},{key:"secondary",label:"Color secundario"},{key:"background",label:"Fondo"},{key:"text",label:"Texto"},{key:"accent",label:"Acento"}] as const).map(c => <label key={c.key} className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 p-3"><span className="text-sm font-medium text-slate-700">{c.label}</span><span className="flex items-center gap-3"><span className="font-mono text-xs text-slate-400">{config.theme[c.key]}</span><input type="color" value={config.theme[c.key]} onChange={e=>updateTheme(c.key,e.target.value)} className="h-10 w-14 cursor-pointer rounded-lg border-0 bg-transparent"/></span></label>)}
             </div>}
             {tab === "images" && <div className="space-y-6">
-              <div><h2 className="font-semibold text-slate-900">Portada y banners</h2><p className="mt-1 text-xs text-slate-500">Subí imágenes para los banners de inicio. Podés activar, editar y ordenar los mensajes.</p></div>
+              <div><h2 className="font-semibold text-slate-900">Portada y banners</h2><p className="mt-1 text-xs text-slate-500">Subí varias imágenes para crear un slideshow. Podés activar, editar y ordenar cada banner.</p></div>
+              <label className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4"><span><span className="block text-sm font-semibold text-slate-800">Tiempo entre banners</span><span className="text-xs text-slate-500">Cada cuánto avanza automáticamente el slideshow</span></span><select value={config.heroIntervalSeconds} onChange={e=>setConfig(c=>({...c,heroIntervalSeconds:Number(e.target.value)}))} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value={3}>3 segundos</option><option value={5}>5 segundos</option><option value={7}>7 segundos</option><option value={10}>10 segundos</option><option value={15}>15 segundos</option></select></label>
               {config.heroSlides.map((slide,index)=><div key={slide.id} className="space-y-3 rounded-xl border border-slate-200 p-4">
                 <div className="flex items-center justify-between"><p className="text-sm font-semibold text-slate-800">Banner {index+1}</p><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={slide.enabled} onChange={e=>updateSlide(slide.id,{enabled:e.target.checked})}/> Mostrar</label></div>
                 <MediaUpload urls={slide.imageUrl?[slide.imageUrl]:[]} onChange={urls=>updateSlide(slide.id,{imageUrl:urls[0]??""})}/>
@@ -133,7 +145,7 @@ export default function PersonalizarTiendaPage() {
           <div className="flex items-center justify-between"><div><h2 className="font-semibold text-slate-900">Vista previa</h2><p className="text-xs text-slate-500">Previsualización aproximada antes de publicar.</p></div><div className="flex rounded-lg border border-slate-200 bg-white p-1"><button onClick={()=>setDevice("desktop")} className={`rounded-md p-2 ${device==="desktop"?"bg-slate-100 text-slate-900":"text-slate-400"}`} aria-label="Vista escritorio"><Monitor size={16}/></button><button onClick={()=>setDevice("mobile")} className={`rounded-md p-2 ${device==="mobile"?"bg-slate-100 text-slate-900":"text-slate-400"}`} aria-label="Vista celular"><Smartphone size={16}/></button></div></div>
           <div className="flex justify-center rounded-2xl bg-slate-100 p-3 sm:p-5"><div className={`overflow-hidden rounded-xl border border-slate-200 shadow-lg transition-all ${device==="mobile"?"w-[320px]":"w-full"}`} style={{background:config.theme.background,color:config.theme.text}}>
             <div className="flex min-h-14 items-center justify-between gap-2 px-4" style={{background:config.theme.primary,color:"#fff"}}><strong className="truncate text-sm">Regionales por Mayor</strong><div className="flex gap-3 text-[10px]">{activeMenu.slice(0,device==="mobile"?2:4).map(m=><span key={m.id}>{m.label}</span>)}</div></div>
-            {config.heroSlides.filter(s=>s.enabled).slice(0,1).map(s=><div key={s.id} className="relative flex min-h-48 flex-col justify-center gap-3 overflow-hidden p-5" style={{background:s.imageUrl? `linear-gradient(90deg, ${config.theme.primary}dd, ${config.theme.primary}55),url(${s.imageUrl}) center/cover`:config.theme.secondary,color:s.imageUrl?"#fff":config.theme.text}}><h3 className="max-w-sm text-xl font-bold">{s.title}</h3><p className="max-w-sm text-xs opacity-80">{s.subtitle}</p><span className="w-fit rounded-lg px-3 py-2 text-xs font-semibold text-white" style={{background:config.theme.accent}}>{s.buttonText}</span></div>)}
+            {activeSlides.slice(previewSlideIndex, previewSlideIndex + 1).map(s=><div key={s.id} className="relative flex min-h-48 flex-col justify-center gap-3 overflow-hidden p-5" style={{background:s.imageUrl? `linear-gradient(90deg, ${config.theme.primary}dd, ${config.theme.primary}55),url(${s.imageUrl}) center/cover`:config.theme.secondary,color:s.imageUrl?"#fff":config.theme.text}}><h3 className="max-w-sm text-xl font-bold">{s.title}</h3><p className="max-w-sm text-xs opacity-80">{s.subtitle}</p><span className="w-fit rounded-lg px-3 py-2 text-xs font-semibold text-white" style={{background:config.theme.accent}}>{s.buttonText}</span>{activeSlides.length>1 && <span className="absolute bottom-3 right-4 rounded-full bg-black/30 px-2 py-1 text-[10px] text-white">{previewSlideIndex+1} / {activeSlides.length} · cambia cada {config.heroIntervalSeconds}s</span>}</div>)}
             {config.sections.categories && <div className="p-4"><h3 className="mb-3 text-sm font-bold">Nuestras categorías</h3><div className="grid grid-cols-3 gap-2">{["Mates","Bombillas","Accesorios"].map(x=><div key={x} className="rounded-lg p-3 text-center text-[10px]" style={{background:config.theme.secondary}}>{x}</div>)}</div></div>}
             {config.sections.featured && <div className="p-4"><h3 className="mb-3 text-sm font-bold">Productos destacados</h3><div className="grid grid-cols-2 gap-2">{[1,2].map(x=><div key={x} className="rounded-lg border p-3 text-xs" style={{borderColor:config.theme.secondary}}>Producto {x}<div className="mt-2 h-12 rounded" style={{background:config.theme.secondary}}/></div>)}</div></div>}
           </div></div>

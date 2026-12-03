@@ -11,6 +11,7 @@ type Config = {
   menuItems: MenuItem[];
   heroSlides: HeroSlide[];
   sections: { categories: boolean; featured: boolean };
+  categoryImages: Record<string, string>;
 };
 const DEFAULT: Config = {
   theme: { primary: "#183D32", secondary: "#E8E0D2", background: "#FFFFFF", text: "#202923", accent: "#B87945" },
@@ -23,6 +24,7 @@ const DEFAULT: Config = {
   ],
   heroSlides: [{ id: "hero-1", title: "Productos regionales para tu negocio", subtitle: "Encontrá calidad, variedad y precios mayoristas.", imageUrl: "", buttonText: "Ver catálogo", buttonUrl: "/productos", enabled: true }],
   sections: { categories: true, featured: true },
+  categoryImages: {},
 };
 
 function normalize(raw: any): Config {
@@ -31,12 +33,14 @@ function normalize(raw: any): Config {
     menuItems: Array.isArray(raw?.menuItems) ? raw.menuItems : DEFAULT.menuItems,
     heroSlides: Array.isArray(raw?.heroSlides) && raw.heroSlides.length ? raw.heroSlides : DEFAULT.heroSlides,
     sections: { ...DEFAULT.sections, ...(raw?.sections ?? {}) },
+    categoryImages: raw?.categoryImages ?? {},
   };
 }
 
 export default function PersonalizarTiendaPage() {
   const [config, setConfig] = useState<Config>(DEFAULT);
   const [published, setPublished] = useState<Config | null>(null);
+  const [categories, setCategories] = useState<{id:string;name:string;slug:string;imageUrl:string|null}[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -44,6 +48,7 @@ export default function PersonalizarTiendaPage() {
   const [tab, setTab] = useState<"theme" | "images" | "menu">("theme");
 
   useEffect(() => {
+    fetch("/api/categorias").then(r=>r.json()).then(data=>setCategories(Array.isArray(data)?data:[])).catch(()=>{});
     fetch("/api/storefront-editor").then(async r => {
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || "No se pudo cargar");
@@ -106,6 +111,7 @@ export default function PersonalizarTiendaPage() {
                 {config.heroSlides.length>1 && <button onClick={()=>setConfig(c=>({...c,heroSlides:c.heroSlides.filter(s=>s.id!==slide.id)}))} className="text-xs font-semibold text-red-600">Eliminar banner</button>}
               </div>)}
               <button disabled={config.heroSlides.length>=5} onClick={()=>setConfig(c=>({...c,heroSlides:[...c.heroSlides,{id:`hero-${Date.now()}`,title:"Nuevo banner",subtitle:"",imageUrl:"",buttonText:"Ver catálogo",buttonUrl:"/productos",enabled:true}]}))} className="w-full rounded-xl border border-dashed border-slate-300 px-4 py-3 text-sm font-semibold text-slate-600 disabled:opacity-40">+ Agregar banner</button>
+              <div className="space-y-4 border-t border-slate-100 pt-5"><div><h3 className="text-sm font-semibold text-slate-800">Imágenes de categorías</h3><p className="mt-1 text-xs text-slate-500">Si cargás una imagen acá, reemplaza la imagen de la categoría solo en la tienda pública.</p></div>{categories.map(cat=><div key={cat.id} className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-[140px_1fr]"><div className="flex items-center text-sm font-medium text-slate-700">{cat.name}</div><MediaUpload urls={config.categoryImages[cat.slug]?[config.categoryImages[cat.slug]]:[]} onChange={urls=>setConfig(c=>({...c,categoryImages:{...c.categoryImages,[cat.slug]:urls[0]??""}}))}/></div>)}</div>
               <div className="space-y-3 border-t border-slate-100 pt-5"><h3 className="text-sm font-semibold text-slate-800">Secciones de inicio</h3>{([{key:"categories",label:"Mostrar categorías"},{key:"featured",label:"Mostrar productos destacados"}] as const).map(s=><label key={s.key} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-700"><span>{s.label}</span><input type="checkbox" checked={config.sections[s.key]} onChange={e=>setConfig(c=>({...c,sections:{...c.sections,[s.key]:e.target.checked}}))}/></label>)}</div>
             </div>}
             {tab === "menu" && <div className="space-y-4">

@@ -17,9 +17,10 @@ interface Slide {
 
 interface HeroSliderProps {
   slides: Slide[];
+  intervalSeconds?: number;
 }
 
-export function HeroSlider({ slides }: HeroSliderProps) {
+export function HeroSlider({ slides, intervalSeconds = 5 }: HeroSliderProps) {
   const [current, setCurrent] = useState(0);
 
   const next = useCallback(() => setCurrent((c) => (c + 1) % slides.length), [slides.length]);
@@ -27,9 +28,9 @@ export function HeroSlider({ slides }: HeroSliderProps) {
 
   useEffect(() => {
     if (slides.length <= 1) return;
-    const id = setInterval(next, 5000);
+    const id = setInterval(next, Math.max(2, intervalSeconds) * 1000);
     return () => clearInterval(id);
-  }, [next, slides.length]);
+  }, [next, slides.length, intervalSeconds]);
 
   if (slides.length === 0) return null;
 

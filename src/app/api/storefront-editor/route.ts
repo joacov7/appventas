@@ -57,6 +57,18 @@ export async function POST(req: NextRequest) {
         config.menuItems.length > 12 || config.heroSlides.length > 5) {
       return NextResponse.json({ error: "La configuración excede los límites permitidos" }, { status: 400 });
     }
+    const safeHref = (value: unknown) => typeof value === "string" &&
+      ((value.startsWith("/") && !value.startsWith("//")) || /^https:\/\//i.test(value));
+    if (config.menuItems.some((item: any) => !item || typeof item.id !== "string" ||
+        typeof item.label !== "string" || item.label.length > 60 || !safeHref(item.href))) {
+      return NextResponse.json({ error: "Hay enlaces de menú inválidos" }, { status: 400 });
+    }
+    if (config.heroSlides.some((slide: any) => !slide || typeof slide.title !== "string" ||
+        typeof slide.subtitle !== "string" || typeof slide.imageUrl !== "string" ||
+        (slide.imageUrl && !/^https:\/\//i.test(slide.imageUrl)) ||
+        (slide.buttonUrl && !safeHref(slide.buttonUrl)))) {
+      return NextResponse.json({ error: "Hay banners o enlaces inválidos" }, { status: 400 });
+    }
     await ensureTable();
     await writeConfig(DRAFT_KEY, config);
     if (body.action === "publish") {

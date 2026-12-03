@@ -61,7 +61,7 @@ export default async function HomePage() {
     <div style={{ backgroundColor: theme.background, color: theme.text }}>
       {/* Hero Slider */}
       {customSlides.length > 1 && customSlides.every((s: any) => !!s.imageUrl) ? (
-        <HeroSlider slides={customSlides.map((s: any, i: number) => ({ id: s.id || String(i), imageUrl: s.imageUrl, title: s.title, subtitle: s.subtitle, buttonText: s.buttonText, buttonUrl: s.buttonUrl }))} />
+        <HeroSlider intervalSeconds={design?.heroIntervalSeconds ?? 5} slides={customSlides.map((s: any, i: number) => ({ id: s.id || String(i), imageUrl: s.imageUrl, title: s.title, subtitle: s.subtitle, buttonText: s.buttonText, buttonUrl: s.buttonUrl }))} />
       ) : customSlides.length > 0 ? (
         <section className="relative flex min-h-[360px] items-center overflow-hidden px-4 py-16 sm:min-h-[440px]" style={{ background: customSlides[0].imageUrl ? `linear-gradient(90deg, ${theme.primary}e8, ${theme.primary}55), url(${customSlides[0].imageUrl}) center/cover` : theme.secondary, color: customSlides[0].imageUrl ? "#ffffff" : theme.text }}>
           <div className="mx-auto w-full max-w-7xl space-y-5"><h1 className="max-w-3xl text-4xl font-bold leading-tight sm:text-5xl">{customSlides[0].title}</h1><p className="max-w-2xl text-base opacity-85 sm:text-lg">{customSlides[0].subtitle}</p>{customSlides[0].buttonText && <Link href={customSlides[0].buttonUrl || "/productos"} className="inline-flex items-center gap-2 rounded-xl px-6 py-3 font-semibold text-white transition-opacity hover:opacity-90" style={{ backgroundColor: theme.accent }}>{customSlides[0].buttonText}<ArrowRight size={18}/></Link>}</div>

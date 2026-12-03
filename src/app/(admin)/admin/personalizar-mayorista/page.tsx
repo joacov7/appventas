@@ -17,10 +17,10 @@ type Config = {
 const DEFAULT: Config = {
   theme: { primary: "#183D32", secondary: "#E8E0D2", background: "#FFFFFF", text: "#202923", accent: "#B87945" },
   menuItems: [
-    { id: "home", label: "Inicio", href: "/", enabled: true },
+    { id: "home", label: "Inicio", href: "/portal", enabled: true },
     { id: "catalog", label: "Catálogo", href: "/productos", enabled: true },
-    { id: "custom", label: "Mis pedidos", href: "/virolas", enabled: true },
-    { id: "wholesale", label: "Acceso mayoristas", href: "/portal", enabled: true },
+    { id: "custom", label: "Mis pedidos", href: "/portal/pedidos", enabled: true },
+    { id: "wholesale", label: "Mis pedidos", href: "/portal/pedidos", enabled: true },
     { id: "contact", label: "Contacto", href: "/contacto", enabled: false },
   ],
   heroIntervalSeconds: 5,

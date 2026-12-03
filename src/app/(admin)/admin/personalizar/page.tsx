@@ -34,7 +34,7 @@ function normalize(raw: any): Config {
     theme: { ...DEFAULT.theme, ...(raw?.theme ?? {}) },
     menuItems: Array.isArray(raw?.menuItems) ? raw.menuItems : DEFAULT.menuItems,
     heroSlides: Array.isArray(raw?.heroSlides) && raw.heroSlides.length ? raw.heroSlides : DEFAULT.heroSlides,
-    heroIntervalSeconds: [3, 5, 7, 10, 15].includes(Number(raw?.heroIntervalSeconds)) ? Number(raw.heroIntervalSeconds) : DEFAULT.heroIntervalSeconds,
+    heroIntervalSeconds: Number.isInteger(Number(raw?.heroIntervalSeconds)) && Number(raw.heroIntervalSeconds) >= 2 && Number(raw.heroIntervalSeconds) <= 30 ? Number(raw.heroIntervalSeconds) : DEFAULT.heroIntervalSeconds,
     sections: { ...DEFAULT.sections, ...(raw?.sections ?? {}) },
     categoryImages: raw?.categoryImages ?? {},
   };
@@ -121,7 +121,7 @@ export default function PersonalizarTiendaPage() {
             </div>}
             {tab === "images" && <div className="space-y-6">
               <div><h2 className="font-semibold text-slate-900">Portada y banners</h2><p className="mt-1 text-xs text-slate-500">Subí varias imágenes para crear un slideshow. Podés activar, editar y ordenar cada banner.</p></div>
-              <label className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4"><span><span className="block text-sm font-semibold text-slate-800">Tiempo entre banners</span><span className="text-xs text-slate-500">Cada cuánto avanza automáticamente el slideshow</span></span><select value={config.heroIntervalSeconds} onChange={e=>setConfig(c=>({...c,heroIntervalSeconds:Number(e.target.value)}))} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value={3}>3 segundos</option><option value={5}>5 segundos</option><option value={7}>7 segundos</option><option value={10}>10 segundos</option><option value={15}>15 segundos</option></select></label>
+              <label className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4"><span><span className="block text-sm font-semibold text-slate-800">Tiempo entre banners</span><span className="text-xs text-slate-500">Cada cuánto avanza automáticamente el slideshow</span></span><span className="flex items-center gap-2"><input type="number" min={2} max={30} step={1} value={config.heroIntervalSeconds} onChange={e=>setConfig(c=>({...c,heroIntervalSeconds:Math.min(30,Math.max(2,Number(e.target.value)||2))}))} className="w-20 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"/><span className="text-sm text-slate-500">segundos</span></span></label>
               {config.heroSlides.map((slide,index)=><div key={slide.id} className="space-y-3 rounded-xl border border-slate-200 p-4">
                 <div className="flex items-center justify-between"><p className="text-sm font-semibold text-slate-800">Banner {index+1}</p><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={slide.enabled} onChange={e=>updateSlide(slide.id,{enabled:e.target.checked})}/> Mostrar</label></div>
                 <MediaUpload urls={slide.imageUrl?[slide.imageUrl]:[]} onChange={urls=>updateSlide(slide.id,{imageUrl:urls[0]??""})}/>

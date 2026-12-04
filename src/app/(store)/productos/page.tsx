@@ -117,6 +117,8 @@ export default async function ProductosPage({ searchParams }: Props) {
   const theme = wholesaleDesign?.theme;
   const showCategories = !storeConfig.modoMayorista || wholesaleDesign?.sections?.categories !== false;
   const page = Math.max(1, Number(sp.page) || 1);
+  const { ensureSchema } = await import("@/lib/db/schema");
+  await ensureSchema("pricing");
 
   const [{ ids, total }, categories] = await Promise.all([
     getPageIds({ category, search, sort, page, mayorista: storeConfig.modoMayorista }).catch(() => ({ ids: [], total: 0 })),

@@ -80,6 +80,7 @@ export function PricingPanel({ productId }: { productId: string }) {
   const [costo, setCosto] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [smartTarget, setSmartTarget] = useState<"minorista" | "mayorista" | "distribuidor" | null>(null);
   const [overrides, setOverrides] = useState<{ minorista: string; mayorista: string; distribuidor: string }>({
@@ -137,40 +138,57 @@ export function PricingPanel({ productId }: { productId: string }) {
 
   async function save() {
     setSaving(true);
-    const minoristaPrice = manualFlags.minorista ? (parseFloat(overrides.minorista) || null) : getSuggested("minorista");
-    const mayoristaPrice = manualFlags.mayorista ? (parseFloat(overrides.mayorista) || null) : getSuggested("mayorista");
-    const distribuidorPrice = manualFlags.distribuidor ? (parseFloat(overrides.distribuidor) || null) : getSuggested("distribuidor");
+    setSaved(false);
+    setSaveError(null);
+    try {
+      const minoristaPrice = manualFlags.minorista ? (parseFloat(overrides.minorista) || null) : getSuggested("minorista");
+      const mayoristaPrice = manualFlags.mayorista ? (parseFloat(overrides.mayorista) || null) : getSuggested("mayorista");
+      const distribuidorPrice = manualFlags.distribuidor ? (parseFloat(overrides.distribuidor) || null) : getSuggested("distribuidor");
 
-    const mediosPago: Record<string, number> = {};
-    if (config) {
-      for (const [key, fee] of Object.entries(config.mediosPago)) {
-        const price = getEffective("minorista");
-        if (price) mediosPago[key] = price * (1 + fee / 100);
+      if (!costoNum || !Number.isFinite(costoNum) || costoNum <= 0) throw new Error("Ingresá un costo válido mayor que cero.");
+      if ((manualFlags.minorista && (!minoristaPrice || minoristaPrice <= 0)) ||
+          (manualFlags.mayorista && (!mayoristaPrice || mayoristaPrice <= 0)) ||
+          (manualFlags.distribuidor && (!distribuidorPrice || distribuidorPrice <= 0))) {
+        throw new Error("Los precios manuales deben ser mayores que cero.");
       }
+      if (!minoristaPrice || !mayoristaPrice || !Number.isFinite(minoristaPrice) || !Number.isFinite(mayoristaPrice)) {
+        throw new Error("No se pudieron calcular precios válidos para ambos canales. Revisá la configuración de márgenes.");
+      }
+
+      const mediosPago: Record<string, number> = {};
+      if (config) {
+        for (const [key, fee] of Object.entries(config.mediosPago)) mediosPago[key] = minoristaPrice * (1 + fee / 100);
+      }
+
+      const response = await fetch(`/api/productos/${productId}/precio`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          costo: costoNum,
+          precio_minorista: minoristaPrice,
+          precio_mayorista: mayoristaPrice,
+          precio_distribuidor: distribuidorPrice,
+          minorista_manual: manualFlags.minorista,
+          mayorista_manual: manualFlags.mayorista,
+          distribuidor_manual: manualFlags.distribuidor,
+          precios_medios_pago: mediosPago,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.error || "No se pudieron guardar los precios.");
+
+      const data = await fetch(`/api/productos/${productId}/precio`).then(r => {
+        if (!r.ok) throw new Error("Los precios se guardaron, pero no se pudo actualizar el historial.");
+        return r.json();
+      });
+      setHistory(data.history ?? []);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Error al guardar los precios.");
+    } finally {
+      setSaving(false);
     }
-
-    await fetch(`/api/productos/${productId}/precio`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        costo: costoNum,
-        precio_minorista: minoristaPrice,
-        precio_mayorista: mayoristaPrice,
-        precio_distribuidor: distribuidorPrice,
-        minorista_manual: manualFlags.minorista,
-        mayorista_manual: manualFlags.mayorista,
-        distribuidor_manual: manualFlags.distribuidor,
-        precios_medios_pago: mediosPago,
-      }),
-    });
-
-    // Refresh history
-    const data = await fetch(`/api/productos/${productId}/precio`).then(r => r.json());
-    setHistory(data.history ?? []);
-
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
   }
 
   const segments = [
@@ -355,11 +373,13 @@ export function PricingPanel({ productId }: { productId: string }) {
         </div>
       )}
 
+      {saveError && <p role="alert" className="text-sm text-red-600">{saveError}</p>}
+
       {/* Guardar */}
       <button
         type="button"
         onClick={save}
-        disabled={saving || !costoNum}
+        disabled={saving || !costoNum || !config}
         className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white py-2.5 rounded-xl text-sm font-medium transition-colors"
       >
         {saved ? <><Check size={15} /> Precios guardados</> : saving ? "Guardando..." : "Guardar precios"}

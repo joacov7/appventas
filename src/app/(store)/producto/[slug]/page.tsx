@@ -51,9 +51,20 @@ export default function ProductPage() {
           return;
         }
 
+        const rawChannelPrice = modoMayorista
+          ? data.pricing?.precio_mayorista
+          : data.pricing?.precio_minorista;
+        const parsedChannelPrice = rawChannelPrice == null ? null : Number(rawChannelPrice);
+        const channelPrice = parsedChannelPrice != null && Number.isFinite(parsedChannelPrice) && parsedChannelPrice > 0
+          ? parsedChannelPrice
+          : null;
         const p = {
           ...data,
-          variants: data.variants.map((v: ProductVariantPublic) => ({ ...v, price: Number(v.price) })),
+          variants: data.variants.map((v: ProductVariantPublic) => ({
+            ...v,
+            price: Number(v.price),
+            channelPrice,
+          })),
         };
         setProduct(p);
         setSelectedVariant(p.variants.find((v: ProductVariantPublic) => v.stock > 0) ?? p.variants[0] ?? null);
@@ -66,7 +77,7 @@ export default function ProductPage() {
 
     loadProduct();
     return () => controller.abort();
-  }, [slug]);
+  }, [slug, modoMayorista]);
 
   function handleVariantSelect(v: ProductVariantPublic) {
     setSelectedVariant(v);
@@ -81,7 +92,7 @@ export default function ProductPage() {
       productId: product.id,
       productName: product.name,
       variantName: selectedVariant.name,
-      price: selectedVariant.price,
+      price: selectedVariant.channelPrice ?? 0,
       imageUrl: selectedVariant.imageUrl ?? product.imageUrls[0] ?? null,
       stock: selectedVariant.stock,
       slug: product.slug,
@@ -132,7 +143,7 @@ export default function ProductPage() {
 
   const hasStock = (selectedVariant?.stock ?? 0) > 0;
   const isLowStock = hasStock && (selectedVariant?.stock ?? 0) <= LOW_STOCK_THRESHOLD;
-  const displayPrice = selectedVariant?.price ?? 0;
+  const displayPrice = selectedVariant?.channelPrice ?? 0;
   const cuotas = displayPrice ? formatCuotas(displayPrice) : null;
 
   return (
@@ -229,7 +240,7 @@ export default function ProductPage() {
           {selectedVariant && (
             <div className="space-y-1">
               <div className="flex items-baseline gap-3">
-                <p className="text-3xl font-bold text-emerald-700">{formatPrice(displayPrice)}</p>
+                <p className="text-3xl font-bold text-emerald-700">{displayPrice > 0 ? formatPrice(displayPrice) : "Precio no disponible"}</p>
               </div>
               {!modoMayorista && (
                 <div className="flex items-center gap-3">
@@ -309,7 +320,7 @@ export default function ProductPage() {
                   </div>
                 </div>
               </div>
-              {!modoMayorista && <VolumePricing basePrice={selectedVariant.price} />}
+              {!modoMayorista && <VolumePricing basePrice={selectedVariant.channelPrice ?? 0} />}
             </div>
           )}
 
@@ -336,7 +347,7 @@ export default function ProductPage() {
 
           {/* CTAs */}
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Button size="lg" onClick={handleAddToCart} disabled={!hasStock} className="flex-1">
+            <Button size="lg" onClick={handleAddToCart} disabled={!hasStock || selectedVariant?.channelPrice == null || selectedVariant.channelPrice <= 0} className="flex-1">
               <ShoppingCart size={18} />
               {added ? "¡Agregado al carrito!" : "Agregar al carrito"}
             </Button>

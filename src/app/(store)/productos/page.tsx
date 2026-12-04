@@ -21,7 +21,7 @@ const ORDEN: Record<string, string> = {
 // Devuelve los IDs de la página (ordenados) y el total, con una sola pasada de SQL
 // que permite ordenar por "precio desde" (mínimo de las variantes) — algo que
 // Prisma no puede hacer directo sobre una relación.
-async function getPageIds(opts: { category?: string; search?: string; sort?: string; page: number }) {
+async function getPageIds(opts: { category?: string; search?: string; sort?: string; page: number; mayorista: boolean }) {
   const { prisma } = await import("@/lib/prisma");
   const where: string[] = [`p.active = true`];
   const args: (string)[] = [];
@@ -31,7 +31,12 @@ async function getPageIds(opts: { category?: string; search?: string; sort?: str
     where.push(`(p.name ILIKE $${args.length} OR p.description ILIKE $${args.length})`);
   }
   const whereSql = where.join(" AND ");
-  const orderSql = ORDEN[opts.sort ?? "destacados"] ?? ORDEN.destacados;
+  const priceField = opts.mayorista ? "precio_mayorista" : "precio_minorista";
+  const orderSql = opts.sort === "precio_asc"
+    ? `MIN(pp.${priceField}) ASC NULLS LAST`
+    : opts.sort === "precio_desc"
+      ? `MAX(pp.${priceField}) DESC NULLS LAST`
+      : ORDEN[opts.sort ?? "destacados"] ?? ORDEN.destacados;
   const offset = (opts.page - 1) * PAGE_SIZE;
 
   const rows = await prisma.$queryRawUnsafe<{ id: string }[]>(
@@ -39,6 +44,7 @@ async function getPageIds(opts: { category?: string; search?: string; sort?: str
      FROM products p
      LEFT JOIN categories c ON c.id = p."categoryId"
      LEFT JOIN product_variants v ON v."productId" = p.id AND v.active = true
+     LEFT JOIN product_pricing pp ON pp.product_id = p.id
      WHERE ${whereSql}
      GROUP BY p.id
      ORDER BY ${orderSql}
@@ -55,9 +61,11 @@ async function getPageIds(opts: { category?: string; search?: string; sort?: str
   return { ids: rows.map(r => r.id) as string[], total: Number(totalRows[0]?.total ?? 0) };
 }
 
-async function getProductsByIds(ids: string[]) {
+async function getProductsByIds(ids: string[], mayorista: boolean) {
   if (!ids.length) return [];
   const { prisma } = await import("@/lib/prisma");
+  const { ensureSchema } = await import("@/lib/db/schema");
+  await ensureSchema("pricing");
   const prods = await prisma.product.findMany({
     where: { id: { in: ids } },
     include: {
@@ -65,9 +73,19 @@ async function getProductsByIds(ids: string[]) {
       variants: { where: { active: true }, orderBy: { price: "asc" } },
     },
   });
+  const pricingRows = await (prisma as any).$queryRawUnsafe<{ product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null }[]>(
+    `SELECT product_id, precio_minorista, precio_mayorista FROM product_pricing WHERE product_id = ANY($1::text[])`, ids
+  );
+  const pricingByProduct = new Map(pricingRows.map((row) => [row.product_id, row]));
+  const withChannelPrice = prods.map((product) => {
+    const row = pricingByProduct.get(product.id);
+    const raw = mayorista ? row?.precio_mayorista : row?.precio_minorista;
+    const channelPrice = raw == null ? null : Number(raw);
+    return { ...product, variants: product.variants.map((variant) => ({ ...variant, channelPrice: channelPrice != null && Number.isFinite(channelPrice) && channelPrice > 0 ? channelPrice : null })) };
+  });
   // Reordenar según el orden que devolvió el SQL.
   const pos = new Map(ids.map((id, i) => [id, i]));
-  return prods.sort((a, b) => (pos.get(a.id)! - pos.get(b.id)!));
+  return withChannelPrice.sort((a, b) => (pos.get(a.id)! - pos.get(b.id)!));
 }
 
 async function getCategories() {
@@ -101,10 +119,10 @@ export default async function ProductosPage({ searchParams }: Props) {
   const page = Math.max(1, Number(sp.page) || 1);
 
   const [{ ids, total }, categories] = await Promise.all([
-    getPageIds({ category, search, sort, page }).catch(() => ({ ids: [], total: 0 })),
+    getPageIds({ category, search, sort, page, mayorista: storeConfig.modoMayorista }).catch(() => ({ ids: [], total: 0 })),
     getCategories(),
   ]);
-  const products = await getProductsByIds(ids);
+  const products = await getProductsByIds(ids, storeConfig.modoMayorista);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
@@ -167,7 +185,7 @@ export default async function ProductosPage({ searchParams }: Props) {
               key={product.id}
               product={{
                 ...product,
-                variants: product.variants.map((v) => ({ ...v, price: Number(v.price) })),
+                variants: product.variants.map((v) => ({ ...v, price: Number(v.price), channelPrice: v.channelPrice })),
               }}
             />
           ))}

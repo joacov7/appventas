@@ -23,7 +23,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const { modoMayorista } = useStoreFlags();
 
   const mainVariant = product.variants.find((variant) => variant.stock > 0) ?? product.variants[0];
-  const prices = product.variants.map((v) => v.price).filter((price) => Number.isFinite(price) && price > 0);
+  const prices = product.variants.map((v) => v.channelPrice).filter((price): price is number => price != null && Number.isFinite(price) && price > 0);
   const minPrice = prices.length > 0 ? Math.min(...prices) : null;
   const hasStock = product.variants.some((v) => v.stock > 0);
   const minStock = product.variants.filter((v) => v.stock > 0).reduce((min, v) => Math.min(min, v.stock), Infinity);
@@ -38,7 +38,7 @@ export function ProductCard({ product }: ProductCardProps) {
       productId: product.id,
       productName: product.name,
       variantName: mainVariant.name,
-      price: mainVariant.price,
+      price: mainVariant.channelPrice ?? 0,
       imageUrl: mainVariant.imageUrl ?? product.imageUrls[0] ?? null,
       stock: mainVariant.stock,
       slug: product.slug,
@@ -111,7 +111,7 @@ export function ProductCard({ product }: ProductCardProps) {
             <Button
               size="sm"
               onClick={handleAddToCart}
-              disabled={!hasStock || !mainVariant}
+              disabled={!hasStock || !mainVariant || mainVariant.channelPrice == null || mainVariant.channelPrice <= 0}
               aria-label={`Agregar ${product.name} al carrito`}
             >
               <ShoppingCart size={15} />

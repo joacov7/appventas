@@ -3,6 +3,8 @@ export interface ProductVariantPublic {
   name: string;
   sku: string;
   price: number;
+  /** Precio del canal activo; null cuando falta configuración para ese canal. */
+  channelPrice?: number | null;
   stock: number;
   imageUrl: string | null;
 }

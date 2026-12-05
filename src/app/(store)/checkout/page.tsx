@@ -371,7 +371,7 @@ function CheckoutContent() {
             <h2 className="font-semibold text-gray-900">Resumen del pedido</h2>
             <div className="space-y-3 divide-y divide-gray-50">
               {items.map((item) => (
-                <div key={item.variantId} className="flex gap-3 pt-3 first:pt-0">
+                <div key={item.cartKey} className="flex gap-3 pt-3 first:pt-0">
                   <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-gray-50 shrink-0">
                     <Image src={item.imageUrl ?? "/images/placeholder.png"} alt={item.productName} fill className="object-cover" sizes="48px" />
                   </div>

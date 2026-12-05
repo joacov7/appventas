@@ -108,13 +108,11 @@ export async function POST(req: NextRequest) {
     // Fuente de verdad por canal: nunca usar ProductVariant.price como fallback.
     const productIds = [...new Set(variants.map((v) => v.productId))];
     const pricingRows = productIds.length
-      ? await (prisma as any).$queryRawUnsafe<
-          { product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null }[]
-        >(
+      ? (await (prisma as any).$queryRawUnsafe(
           `SELECT product_id, precio_minorista, precio_mayorista
            FROM product_pricing WHERE product_id = ANY($1::text[])`,
           productIds
-        )
+        )) as { product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null }[]
       : [];
     const pricingByProduct = new Map(pricingRows.map((row) => [row.product_id, row]));
     const priceByVariant = new Map<string, number>();

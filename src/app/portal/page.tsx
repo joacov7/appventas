@@ -16,7 +16,7 @@ export default async function PortalHome() {
 
   return (
     <>
-      <PortalHeader />
+      <PortalHeader design={design} />
       <main className="mx-auto max-w-5xl space-y-6 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 md:pb-10" style={{ backgroundColor: theme.background, color: theme.text }}>
         {slides.length > 0 && <HeroSlider intervalSeconds={design?.heroIntervalSeconds ?? 5} slides={slides.map((s: any, i: number) => ({ id: s.id || String(i), imageUrl: s.imageUrl, title: s.title, subtitle: s.subtitle, buttonText: s.buttonText, buttonUrl: s.buttonUrl }))} />}
         <div>

@@ -51,6 +51,10 @@ async function getHomeData() {
 
 export default async function HomePage() {
   const [{ featuredProducts, categories, heroSlides }, storeConfig] = await Promise.all([getHomeData(), loadStoreConfig()]);
+  const management = storeConfig.storefrontManagement;
+  if (management?.retail?.enabled === false) {
+    return <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center"><h1 className="text-2xl font-bold text-gray-900">Tienda minorista temporalmente no disponible</h1><p className="mt-2 text-sm text-gray-500">Estamos realizando tareas de mantenimiento. La tienda mayorista puede continuar operando.</p></main>;
+  }
   const design = storeConfig.storefront;
   const theme = design?.theme ?? { primary: "#064e3b", secondary: "#ecfdf5", background: "#ffffff", text: "#111827", accent: "#059669" };
   const customSlides = Array.isArray(design?.heroSlides) ? design.heroSlides.filter((s: any) => s.enabled) : [];

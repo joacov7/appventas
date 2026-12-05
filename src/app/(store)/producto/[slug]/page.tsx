@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import Image from "next/image";
 import { ShoppingCart, ArrowLeft, Eye, Flame, Shield, Truck, CreditCard, X, ChevronLeft, ChevronRight, ZoomIn } from "lucide-react";
 import Link from "next/link";
@@ -19,6 +20,10 @@ import { CuotasModal } from "@/components/store/CuotasModal";
 const LOW_STOCK_THRESHOLD = 5;
 
 export default function ProductPage() {
+  return <Suspense fallback={<div className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-gray-400">Cargando producto…</div>}><ProductPageContent /></Suspense>;
+}
+
+function ProductPageContent() {
   const { slug } = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
   const canal = searchParams.get("canal") === "mayorista" ? "mayorista" : "minorista";

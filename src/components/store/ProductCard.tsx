@@ -13,14 +13,15 @@ import type { ProductPublic } from "@/types/product";
 
 interface ProductCardProps {
   product: ProductPublic;
+  canal?: "minorista" | "mayorista";
 }
 
 const LOW_STOCK_THRESHOLD = 5;
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, canal = "minorista" }: ProductCardProps) {
   const addItem = useCartStore((s) => s.addItem);
   const viewers = useViewers(product.id);
-  const { modoMayorista } = useStoreFlags();
+
 
   const mainVariant = product.variants.find((variant) => variant.stock > 0) ?? product.variants[0];
   const prices = product.variants.map((v) => v.channelPrice).filter((price): price is number => price != null && Number.isFinite(price) && price > 0);
@@ -39,6 +40,7 @@ export function ProductCard({ product }: ProductCardProps) {
       productName: product.name,
       variantName: mainVariant.name,
       price: mainVariant.channelPrice ?? 0,
+      canal,
       imageUrl: mainVariant.imageUrl ?? product.imageUrls[0] ?? null,
       stock: mainVariant.stock,
       slug: product.slug,
@@ -47,7 +49,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
   return (
     <article className="group relative flex flex-col bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-      <Link href={`/producto/${product.slug}`} className="relative block">
+      <Link href={`/producto/${product.slug}${canal === "mayorista" ? "?canal=mayorista" : ""}`} className="relative block">
         {/* Imagen */}
         <div className="relative aspect-square overflow-hidden bg-white">
           <Image
@@ -78,7 +80,7 @@ export function ProductCard({ product }: ProductCardProps) {
           )}
 
           {/* Viewers (oculto en modo mayorista) */}
-          {hasStock && !modoMayorista && (
+          {hasStock && canal === "minorista" && (
             <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-black/50 text-white text-xs px-2 py-0.5 rounded-full backdrop-blur-sm pointer-events-none">
               <Eye size={10} /> {viewers} viendo
             </div>
@@ -119,7 +121,7 @@ export function ProductCard({ product }: ProductCardProps) {
           </div>
 
           {/* Cuotas (ocultas en modo mayorista) */}
-          {cuotas && hasStock && !modoMayorista && (
+          {cuotas && hasStock && canal === "minorista" && (
             <p className="text-xs text-gray-500">
               {cuotas.cuotas}x {cuotas.valorCuota}{" "}
               <span className="text-emerald-600 font-medium">sin interés</span>

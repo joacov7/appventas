@@ -28,7 +28,7 @@ function MenuIcon({ item }: { item: MenuItem }) {
 }
 
 // Recibe la configuración ya cargada en el servidor: evita mostrar un menú provisorio.
-export function PortalHeader({ design }: { design: Design }) {
+export function PortalHeader({ design = null }: { design?: Design }) {
   const theme = {
     primary: "#183D32",
     secondary: "#E8E0D2",

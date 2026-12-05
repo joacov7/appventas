@@ -13,7 +13,7 @@ export interface CartItem {
   productName: string;
   variantName: string;
   price: number;
-  canal: "minorista" | "mayorista";
+  canal?: "minorista" | "mayorista";
   quantity: number;
   imageUrl: string | null;
   stock: number;

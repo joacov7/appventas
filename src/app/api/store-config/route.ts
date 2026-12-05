@@ -14,12 +14,19 @@ async function ensureTable() {
 export async function GET() {
   try {
     await ensureTable();
-    const [rows, designRows, wholesaleRows]: any[][] = await Promise.all([
+    const [rows, designRows, wholesaleRows, managementRows]: any[][] = await Promise.all([
       (prisma as any).$queryRawUnsafe(`SELECT config FROM catalog_config WHERE tipo = $1`, KEY),
       (prisma as any).$queryRawUnsafe(`SELECT config FROM catalog_config WHERE tipo = $1`, "storefront_published"),
       (prisma as any).$queryRawUnsafe(`SELECT config FROM catalog_config WHERE tipo = $1`, "storefront_wholesale_published"),
+      (prisma as any).$queryRawUnsafe(`SELECT config FROM catalog_config WHERE tipo = $1`, "storefront_management"),
     ]);
-    return NextResponse.json({ ...(rows[0]?.config ?? {}), storefront: designRows[0]?.config ?? null, storefrontWholesale: wholesaleRows[0]?.config ?? null });
+    const savedManagement = managementRows[0]?.config ?? {};
+    const storefrontManagement = {
+      retail: { enabled: savedManagement.retail?.enabled !== false },
+      wholesale: { enabled: savedManagement.wholesale?.enabled !== false },
+      primary: savedManagement.primary === "mayorista" ? "mayorista" : "minorista",
+    };
+    return NextResponse.json({ ...(rows[0]?.config ?? {}), storefront: designRows[0]?.config ?? null, storefrontWholesale: wholesaleRows[0]?.config ?? null, storefrontManagement });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message }, { status: 500 });
   }

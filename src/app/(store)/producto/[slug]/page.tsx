@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { ShoppingCart, ArrowLeft, Eye, Flame, Shield, Truck, CreditCard, X, ChevronLeft, ChevronRight, ZoomIn } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { formatPrice, formatCuotas } from "@/lib/utils";
-import { useStoreFlags } from "@/hooks/useStoreFlags";
 import { useCartStore } from "@/store/cartStore";
 import { useViewers } from "@/hooks/useViewers";
 import { WhatsAppButton } from "@/components/store/WhatsAppButton";
@@ -21,6 +20,8 @@ const LOW_STOCK_THRESHOLD = 5;
 
 export default function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
+  const searchParams = useSearchParams();
+  const canal = searchParams.get("canal") === "mayorista" ? "mayorista" : "minorista";
   const [product, setProduct] = useState<ProductPublic | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<ProductVariantPublic | null>(null);
   const [loadedSlug, setLoadedSlug] = useState<string | null>(null);
@@ -30,7 +31,6 @@ export default function ProductPage() {
   const [lightbox, setLightbox] = useState<number | null>(null);
   const addItem = useCartStore((s) => s.addItem);
   const viewers = useViewers(slug);
-  const { modoMayorista } = useStoreFlags();
   const [quantity, setQuantity] = useState(1);
   const [showCuotas, setShowCuotas] = useState(false);
 
@@ -39,7 +39,7 @@ export default function ProductPage() {
 
     async function loadProduct() {
       try {
-        const response = await fetch(`/api/productos/${slug}`, { signal: controller.signal });
+        const response = await fetch(`/api/productos/${slug}?canal=${canal}`, { signal: controller.signal });
         if (!response.ok) {
           setProduct(null);
           return;
@@ -51,7 +51,7 @@ export default function ProductPage() {
           return;
         }
 
-        const rawChannelPrice = modoMayorista
+        const rawChannelPrice = canal === "mayorista"
           ? data.pricing?.precio_mayorista
           : data.pricing?.precio_minorista;
         const parsedChannelPrice = rawChannelPrice == null ? null : Number(rawChannelPrice);
@@ -77,7 +77,7 @@ export default function ProductPage() {
 
     loadProduct();
     return () => controller.abort();
-  }, [slug, modoMayorista]);
+  }, [slug, canal]);
 
   function handleVariantSelect(v: ProductVariantPublic) {
     setSelectedVariant(v);
@@ -93,6 +93,7 @@ export default function ProductPage() {
       productName: product.name,
       variantName: selectedVariant.name,
       price: selectedVariant.channelPrice ?? 0,
+      canal,
       imageUrl: selectedVariant.imageUrl ?? product.imageUrls[0] ?? null,
       stock: selectedVariant.stock,
       slug: product.slug,
@@ -242,7 +243,7 @@ export default function ProductPage() {
               <div className="flex items-baseline gap-3">
                 <p className="text-3xl font-bold text-emerald-700">{displayPrice > 0 ? formatPrice(displayPrice) : "Precio no disponible"}</p>
               </div>
-              {!modoMayorista && (
+              {canal === "minorista" && (
                 <div className="flex items-center gap-3">
                   {cuotas && hasStock && (
                     <p className="text-sm text-gray-600">
@@ -263,7 +264,7 @@ export default function ProductPage() {
           )}
 
           {/* Social proof (oculto en modo mayorista) */}
-          {!modoMayorista && (
+          {canal === "minorista" && (
             <div className="flex items-center gap-3 text-sm text-gray-500">
               <span className="flex items-center gap-1.5">
                 <Eye size={14} className="text-emerald-600" />

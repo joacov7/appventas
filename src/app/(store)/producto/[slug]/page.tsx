@@ -45,6 +45,10 @@ function ProductPageContent() {
     async function loadProduct() {
       try {
         const response = await fetch(`/api/productos/${slug}?canal=${canal}`, { signal: controller.signal });
+        if (response.status === 401 && canal === "mayorista") {
+          window.location.assign("/portal/login");
+          return;
+        }
         if (!response.ok) {
           setProduct(null);
           return;
@@ -56,9 +60,7 @@ function ProductPageContent() {
           return;
         }
 
-        const rawChannelPrice = canal === "mayorista"
-          ? data.pricing?.precio_mayorista
-          : data.pricing?.precio_minorista;
+        const rawChannelPrice = data.channelPrice;
         const parsedChannelPrice = rawChannelPrice == null ? null : Number(rawChannelPrice);
         const channelPrice = parsedChannelPrice != null && Number.isFinite(parsedChannelPrice) && parsedChannelPrice > 0
           ? parsedChannelPrice

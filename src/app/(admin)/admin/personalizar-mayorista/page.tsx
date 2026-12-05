@@ -19,8 +19,7 @@ const DEFAULT: Config = {
   menuItems: [
     { id: "home", label: "Inicio", href: "/portal", enabled: true },
     { id: "catalog", label: "Catálogo", href: "/productos", enabled: true },
-    { id: "custom", label: "Mis pedidos", href: "/portal/pedidos", enabled: true },
-    { id: "wholesale", label: "Mis pedidos", href: "/portal/pedidos", enabled: true },
+    { id: "orders", label: "Mis pedidos", href: "/portal/pedidos", enabled: true },
     { id: "contact", label: "Contacto", href: "/contacto", enabled: false },
   ],
   heroIntervalSeconds: 5,
@@ -32,7 +31,7 @@ const DEFAULT: Config = {
 function normalize(raw: any): Config {
   return {
     theme: { ...DEFAULT.theme, ...(raw?.theme ?? {}) },
-    menuItems: Array.isArray(raw?.menuItems) ? raw.menuItems : DEFAULT.menuItems,
+    menuItems: Array.isArray(raw?.menuItems) ? raw.menuItems.filter((item: MenuItem, index: number, all: MenuItem[]) => item && all.findIndex(other => other?.href === item.href) === index) : DEFAULT.menuItems,
     heroSlides: Array.isArray(raw?.heroSlides) && raw.heroSlides.length ? raw.heroSlides : DEFAULT.heroSlides,
     heroIntervalSeconds: Number.isInteger(Number(raw?.heroIntervalSeconds)) && Number(raw.heroIntervalSeconds) >= 2 && Number(raw.heroIntervalSeconds) <= 30 ? Number(raw.heroIntervalSeconds) : DEFAULT.heroIntervalSeconds,
     sections: { ...DEFAULT.sections, ...(raw?.sections ?? {}) },

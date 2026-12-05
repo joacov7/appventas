@@ -29,7 +29,7 @@ export default async function PortalHome() {
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-          <Link href="/productos"
+          <Link href="/productos?canal=mayorista"
             className="group min-h-28 rounded-2xl border p-4 shadow-sm transition-all hover:shadow-md sm:p-5" style={{ backgroundColor: theme.secondary, borderColor: theme.primary + "22", color: theme.cardText }}>
             <div className="flex items-start gap-4">
               <div className="p-3 rounded-xl" style={{ backgroundColor: theme.background, color: theme.primary }}><ShoppingBag size={22} /></div>

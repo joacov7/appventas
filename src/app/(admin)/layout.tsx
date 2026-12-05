@@ -68,6 +68,7 @@ const GRUPOS = [
     { href: "/admin/memoria", label: "Memoria", icon: Brain },
   ] },
   { grupo: "Administración y canales", items: [
+    { href: "/admin/tiendas", label: "Gestión de tiendas", icon: Store },
     { href: "/admin/usuarios", label: "Usuarios y roles", icon: Users },
     { href: "/admin/aclaraciones", label: "Aclaraciones", icon: Info },
     { href: "/admin/whatsapp", label: "Bot WhatsApp", icon: MessageCircle },

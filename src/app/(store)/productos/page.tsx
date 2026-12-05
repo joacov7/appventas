@@ -73,9 +73,9 @@ async function getProductsByIds(ids: string[], mayorista: boolean) {
       variants: { where: { active: true }, orderBy: { price: "asc" } },
     },
   });
-  const pricingRows = await (prisma as any).$queryRawUnsafe<{ product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null }[]>(
+  const pricingRows = await (prisma as any).$queryRawUnsafe(
     `SELECT product_id, precio_minorista, precio_mayorista FROM product_pricing WHERE product_id = ANY($1::text[])`, ids
-  );
+  ) as Array<{ product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null }>;
   const pricingByProduct = new Map(pricingRows.map((row) => [row.product_id, row]));
   const withChannelPrice = prods.map((product) => {
     const row = pricingByProduct.get(product.id);

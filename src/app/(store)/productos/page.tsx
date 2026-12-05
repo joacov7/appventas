@@ -6,6 +6,7 @@ import { CatalogoControls } from "@/components/store/CatalogoControls";
 import { SearchX } from "lucide-react";
 import { Aclaraciones } from "@/components/Aclaraciones";
 import Link from "next/link";
+import { loadStoreConfig } from "@/lib/store-config";
 
 const PAGE_SIZE = 24;
 
@@ -20,7 +21,7 @@ const ORDEN: Record<string, string> = {
 // Devuelve los IDs de la página (ordenados) y el total, con una sola pasada de SQL
 // que permite ordenar por "precio desde" (mínimo de las variantes) — algo que
 // Prisma no puede hacer directo sobre una relación.
-async function getPageIds(opts: { category?: string; search?: string; sort?: string; page: number }) {
+async function getPageIds(opts: { category?: string; search?: string; sort?: string; page: number; mayorista: boolean }) {
   const { prisma } = await import("@/lib/prisma");
   const where: string[] = [`p.active = true`];
   const args: (string)[] = [];
@@ -30,7 +31,12 @@ async function getPageIds(opts: { category?: string; search?: string; sort?: str
     where.push(`(p.name ILIKE $${args.length} OR p.description ILIKE $${args.length})`);
   }
   const whereSql = where.join(" AND ");
-  const orderSql = ORDEN[opts.sort ?? "destacados"] ?? ORDEN.destacados;
+  const priceField = opts.mayorista ? "precio_mayorista" : "precio_minorista";
+  const orderSql = opts.sort === "precio_asc"
+    ? `MIN(pp.${priceField}) ASC NULLS LAST`
+    : opts.sort === "precio_desc"
+      ? `MAX(pp.${priceField}) DESC NULLS LAST`
+      : ORDEN[opts.sort ?? "destacados"] ?? ORDEN.destacados;
   const offset = (opts.page - 1) * PAGE_SIZE;
 
   const rows = await prisma.$queryRawUnsafe<{ id: string }[]>(
@@ -38,6 +44,7 @@ async function getPageIds(opts: { category?: string; search?: string; sort?: str
      FROM products p
      LEFT JOIN categories c ON c.id = p."categoryId"
      LEFT JOIN product_variants v ON v."productId" = p.id AND v.active = true
+     LEFT JOIN product_pricing pp ON pp.product_id = p.id
      WHERE ${whereSql}
      GROUP BY p.id
      ORDER BY ${orderSql}
@@ -54,9 +61,11 @@ async function getPageIds(opts: { category?: string; search?: string; sort?: str
   return { ids: rows.map(r => r.id) as string[], total: Number(totalRows[0]?.total ?? 0) };
 }
 
-async function getProductsByIds(ids: string[]) {
+async function getProductsByIds(ids: string[], mayorista: boolean) {
   if (!ids.length) return [];
   const { prisma } = await import("@/lib/prisma");
+  const { ensureSchema } = await import("@/lib/db/schema");
+  await ensureSchema("pricing");
   const prods = await prisma.product.findMany({
     where: { id: { in: ids } },
     include: {
@@ -64,9 +73,19 @@ async function getProductsByIds(ids: string[]) {
       variants: { where: { active: true }, orderBy: { price: "asc" } },
     },
   });
+  const pricingRows = await (prisma as any).$queryRawUnsafe<{ product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null }[]>(
+    `SELECT product_id, precio_minorista, precio_mayorista FROM product_pricing WHERE product_id = ANY($1::text[])`, ids
+  );
+  const pricingByProduct = new Map(pricingRows.map((row) => [row.product_id, row]));
+  const withChannelPrice = prods.map((product) => {
+    const row = pricingByProduct.get(product.id);
+    const raw = mayorista ? row?.precio_mayorista : row?.precio_minorista;
+    const channelPrice = raw == null ? null : Number(raw);
+    return { ...product, variants: product.variants.map((variant) => ({ ...variant, channelPrice: channelPrice != null && Number.isFinite(channelPrice) && channelPrice > 0 ? channelPrice : null })) };
+  });
   // Reordenar según el orden que devolvió el SQL.
   const pos = new Map(ids.map((id, i) => [id, i]));
-  return prods.sort((a, b) => (pos.get(a.id)! - pos.get(b.id)!));
+  return withChannelPrice.sort((a, b) => (pos.get(a.id)! - pos.get(b.id)!));
 }
 
 async function getCategories() {
@@ -93,25 +112,31 @@ function linkCon(sp: Record<string, string | undefined>, cambios: Record<string,
 export default async function ProductosPage({ searchParams }: Props) {
   const sp = await searchParams;
   const { category, search, sort } = sp;
+  const storeConfig = await loadStoreConfig();
+  const wholesaleDesign = storeConfig.modoMayorista ? storeConfig.storefrontWholesale : null;
+  const theme = wholesaleDesign?.theme;
+  const showCategories = !storeConfig.modoMayorista || wholesaleDesign?.sections?.categories !== false;
   const page = Math.max(1, Number(sp.page) || 1);
+  const { ensureSchema } = await import("@/lib/db/schema");
+  await ensureSchema("pricing");
 
   const [{ ids, total }, categories] = await Promise.all([
-    getPageIds({ category, search, sort, page }).catch(() => ({ ids: [], total: 0 })),
+    getPageIds({ category, search, sort, page, mayorista: storeConfig.modoMayorista }).catch(() => ({ ids: [], total: 0 })),
     getCategories(),
   ]);
-  const products = await getProductsByIds(ids);
+  const products = await getProductsByIds(ids, storeConfig.modoMayorista);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="mx-auto max-w-7xl px-3 py-6 sm:px-6 sm:py-10 lg:px-8">
-      <h1 className="mb-4 text-2xl font-bold tracking-tight text-gray-900 sm:mb-6 sm:text-3xl">Catálogo</h1>
+    <div className="mx-auto max-w-7xl px-3 py-6 sm:px-6 sm:py-10 lg:px-8" style={theme ? { backgroundColor: theme.background, color: theme.text } : undefined}>
+      <h1 className="mb-4 text-2xl font-bold tracking-tight sm:mb-6 sm:text-3xl" style={theme ? { color: theme.primary } : undefined}>Catálogo</h1>
 
       <Suspense fallback={<div className="h-12 mb-6" />}>
         <CatalogoControls />
       </Suspense>
 
-      {/* Filtros por categoría */}
-      <div className="flex flex-nowrap gap-2 mb-4 overflow-x-auto pb-2 -mx-1 px-1" aria-label="Filtrar por categoría">
+      {/* Filtros por categoría: respetan la visibilidad configurada para cada canal */}
+      {showCategories && <div className="flex flex-nowrap gap-2 mb-4 overflow-x-auto pb-2 -mx-1 px-1" aria-label="Filtrar por categoría">
         <Link
           href={linkCon(sp, { category: undefined, page: undefined })}
           aria-current={!category ? "page" : undefined}
@@ -137,7 +162,7 @@ export default async function ProductosPage({ searchParams }: Props) {
             {cat.name}
           </Link>
         ))}
-      </div>
+      </div>}
 
       {/* Contador de resultados */}
       <p className="text-sm text-gray-500 mb-6">
@@ -162,7 +187,7 @@ export default async function ProductosPage({ searchParams }: Props) {
               key={product.id}
               product={{
                 ...product,
-                variants: product.variants.map((v) => ({ ...v, price: Number(v.price) })),
+                variants: product.variants.map((v) => ({ ...v, price: Number(v.price), channelPrice: v.channelPrice })),
               }}
             />
           ))}

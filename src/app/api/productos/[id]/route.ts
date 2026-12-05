@@ -1,6 +1,7 @@
 import { isAdmin } from "@/lib/admin-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { ensureSchema } from "@/lib/db/schema";
 
 import { z } from "zod";
 
@@ -9,6 +10,7 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(_req: NextRequest, { params }: Params) {
   const { id } = await params;
   try {
+    await ensureSchema("pricing");
     const product = await prisma.product.findFirst({
       where: { OR: [{ id }, { slug: id }], active: true },
       include: {
@@ -17,7 +19,11 @@ export async function GET(_req: NextRequest, { params }: Params) {
       },
     });
     if (!product) return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
-    return NextResponse.json(product);
+    const pricingRows = await (prisma as any).$queryRawUnsafe(
+      `SELECT costo, precio_minorista, precio_mayorista, minorista_manual, mayorista_manual FROM product_pricing WHERE product_id = $1`,
+      product.id
+    );
+    return NextResponse.json({ ...product, pricing: pricingRows[0] ?? null });
   } catch {
     return NextResponse.json({ error: "Error al obtener producto" }, { status: 500 });
   }

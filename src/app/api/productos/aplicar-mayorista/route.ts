@@ -1,26 +1,20 @@
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
 
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin-auth";
-import { prisma } from "@/lib/prisma";
-import { ensureSchema } from "@/lib/db/schema";
 
-// Pone el precio MAYORISTA como precio visible de la tienda (product_variants.price).
-// Para el modo mayorista: toda la tienda pasa a mostrar el precio mayorista.
+/**
+ * Bloqueo preventivo: este endpoint histórico copiaba el precio mayorista
+ * sobre product_variants.price, compartido por ambos canales.
+ * No debe ejecutarse hasta completar precios independientes por canal.
+ */
 export async function POST() {
-  if (!(await isAdmin())) return NextResponse.json({ error: "Sin autorización" }, { status: 401 });
-  try {
-    await ensureSchema("pricing");
-    const upd: any = await (prisma as any).$executeRawUnsafe(`
-      UPDATE product_variants v
-      SET price = pp.precio_mayorista
-      FROM product_pricing pp
-      WHERE pp.product_id = v."productId"
-        AND pp.precio_mayorista IS NOT NULL AND pp.precio_mayorista > 0
-    `);
-    return NextResponse.json({ ok: true, actualizados: Number(upd ?? 0) });
-  } catch (e: any) {
-    return NextResponse.json({ error: e?.message }, { status: 500 });
+  if (!(await isAdmin())) {
+    return NextResponse.json({ error: "Sin autorización" }, { status: 401 });
   }
+
+  return NextResponse.json({
+    error: "Operación pausada por seguridad: los precios minorista y mayorista todavía comparten el campo legacy. No se modificó ningún precio.",
+    code: "CHANNEL_PRICING_MIGRATION_REQUIRED",
+  }, { status: 409 });
 }

@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/Badge";
 import { formatPrice, formatCuotas } from "@/lib/utils";
 import { useCartStore } from "@/store/cartStore";
 import { useViewers } from "@/hooks/useViewers";
-import { useStoreFlags } from "@/hooks/useStoreFlags";
 import type { ProductPublic } from "@/types/product";
 
 interface ProductCardProps {

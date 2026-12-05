@@ -8,15 +8,15 @@ import { useEffect, useState } from "react";
 export function PortalHeader() {
   const [design, setDesign] = useState<any>(null);
   useEffect(() => { fetch("/api/store-config").then(r => r.json()).then(d => setDesign(d.storefrontWholesale ?? null)).catch(() => {}); }, []);
-  const theme = design?.theme ?? { primary: "#ffffff", secondary: "#ecfdf5", text: "#111827", accent: "#059669" };
+  const theme = { primary: "#183D32", secondary: "#ecfdf5", text: "#111827", accent: "#059669", headerText: "#FFFFFF", navText: "#FFFFFF", ...(design?.theme ?? {}) };
   const items = Array.isArray(design?.menuItems) ? design.menuItems.filter((i: any) => i.enabled) : [
     {id:"home",label:"Inicio",href:"/portal"},{id:"catalog",label:"Catálogo",href:"/productos"},{id:"orders",label:"Mis pedidos",href:"/portal/pedidos"}
   ];
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-gray-100 backdrop-blur" style={{ backgroundColor: `${theme.primary}f5`, color: theme.text }}>
+      <header className="sticky top-0 z-30 border-b border-gray-100 backdrop-blur" style={{ backgroundColor: `${theme.primary}f5`, color: theme.headerText }}>
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 sm:h-16 sm:px-6">
-          <Link href="/portal" className="flex min-w-0 items-center gap-2 font-bold text-gray-900">
+          <Link href="/portal" className="flex min-w-0 items-center gap-2 font-bold" style={{ color: theme.headerText }}>
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: theme.secondary, color: theme.primary }}>
               <Store size={19} />
             </span>
@@ -35,7 +35,7 @@ export function PortalHeader() {
         </div>
       </header>
 
-      <nav aria-label="Navegación móvil" className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden" style={{ backgroundColor: theme.primary, color: theme.text }}>
+      <nav aria-label="Navegación móvil" className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden" style={{ backgroundColor: theme.primary, color: theme.navText }}>
         <div className="mx-auto grid h-16 max-w-lg grid-cols-3">
           <Link href="/portal" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium opacity-80 transition hover:opacity-100">
             <Home size={20} /><span>Inicio</span>
@@ -43,7 +43,7 @@ export function PortalHeader() {
           <Link href="/productos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium opacity-80 transition hover:opacity-100">
             <ShoppingBag size={20} /><span>Catálogo</span>
           </Link>
-          <Link href="/portal/pedidos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 transition hover:text-emerald-700">
+          <Link href="/portal/pedidos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium opacity-80 transition hover:opacity-100">
             <ClipboardList size={20} /><span>Mis pedidos</span>
           </Link>
         </div>

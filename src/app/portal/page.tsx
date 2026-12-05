@@ -10,6 +10,10 @@ import { loadStoreConfig } from "@/lib/store-config";
 
 export default async function PortalHome() {
   const [ses, cfg] = await Promise.all([getClienteSesion(), loadStoreConfig()]);
+  const management = cfg.storefrontManagement;
+  if (management?.wholesale?.enabled === false) {
+    return <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center"><h1 className="text-2xl font-bold text-gray-900">Tienda mayorista temporalmente no disponible</h1><p className="mt-2 text-sm text-gray-500">La tienda minorista continúa disponible.</p><Link href="/" className="mt-4 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Ir a la tienda minorista</Link></main>;
+  }
   const design = cfg.storefrontWholesale;
   const theme = { primary: "#183D32", secondary: "#E8E0D2", background: "#FFFFFF", text: "#202923", accent: "#B87945", headingText: "#183D32", mutedText: "#667085", cardText: "#202923", ...(design?.theme ?? {}) };
   const slides = Array.isArray(design?.heroSlides) ? design.heroSlides.filter((s: any) => s.enabled && s.imageUrl) : [];

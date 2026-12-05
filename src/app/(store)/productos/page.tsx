@@ -7,6 +7,7 @@ import { SearchX } from "lucide-react";
 import { Aclaraciones } from "@/components/Aclaraciones";
 import Link from "next/link";
 import { loadStoreConfig } from "@/lib/store-config";
+import { getClienteSesion } from "@/lib/cliente-auth";
 
 const PAGE_SIZE = 24;
 
@@ -112,19 +113,28 @@ function linkCon(sp: Record<string, string | undefined>, cambios: Record<string,
 export default async function ProductosPage({ searchParams }: Props) {
   const sp = await searchParams;
   const { category, search, sort } = sp;
+  const canal = sp.canal === "mayorista" ? "mayorista" : "minorista";
   const storeConfig = await loadStoreConfig();
-  const wholesaleDesign = storeConfig.modoMayorista ? storeConfig.storefrontWholesale : null;
+  const management = storeConfig.storefrontManagement;
+  if (canal === "mayorista") {
+    const ses = await getClienteSesion();
+    if (!ses) { const { redirect } = await import("next/navigation"); redirect("/portal/login"); }
+    if (management?.wholesale?.enabled === false) return <main className="mx-auto max-w-xl px-6 py-20 text-center"><h1 className="text-2xl font-bold">Tienda mayorista no disponible</h1></main>;
+  } else if (management?.retail?.enabled === false) {
+    return <main className="mx-auto max-w-xl px-6 py-20 text-center"><h1 className="text-2xl font-bold">Tienda minorista no disponible</h1></main>;
+  }
+  const wholesaleDesign = canal === "mayorista" ? storeConfig.storefrontWholesale : null;
   const theme = wholesaleDesign?.theme;
-  const showCategories = !storeConfig.modoMayorista || wholesaleDesign?.sections?.categories !== false;
+  const showCategories = canal !== "mayorista" || wholesaleDesign?.sections?.categories !== false;
   const page = Math.max(1, Number(sp.page) || 1);
   const { ensureSchema } = await import("@/lib/db/schema");
   await ensureSchema("pricing");
 
   const [{ ids, total }, categories] = await Promise.all([
-    getPageIds({ category, search, sort, page, mayorista: storeConfig.modoMayorista }).catch(() => ({ ids: [], total: 0 })),
+    getPageIds({ category, search, sort, page, mayorista: canal === "mayorista" }).catch(() => ({ ids: [], total: 0 })),
     getCategories(),
   ]);
-  const products = await getProductsByIds(ids, storeConfig.modoMayorista);
+  const products = await getProductsByIds(ids, canal === "mayorista");
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
@@ -185,6 +195,7 @@ export default async function ProductosPage({ searchParams }: Props) {
           {products.map((product) => (
             <ProductCard
               key={product.id}
+              canal={canal}
               product={{
                 ...product,
                 variants: product.variants.map((v) => ({ ...v, price: Number(v.price), channelPrice: v.channelPrice })),

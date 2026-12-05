@@ -321,7 +321,7 @@ export default function ProductPage() {
                   </div>
                 </div>
               </div>
-              {!modoMayorista && <VolumePricing basePrice={selectedVariant.channelPrice ?? 0} />}
+              {canal === "minorista" && <VolumePricing basePrice={selectedVariant.channelPrice ?? 0} />}
             </div>
           )}
 
@@ -359,7 +359,7 @@ export default function ProductPage() {
             />
           </div>
 
-          {selectedVariant && hasStock && !modoMayorista && (
+          {selectedVariant && hasStock && canal === "minorista" && (
             <SubscribeReposicion
               variantId={selectedVariant.id}
               productName={product.name}
@@ -369,7 +369,7 @@ export default function ProductPage() {
           )}
 
           {/* Garantías (minorista) — en mayorista no aplican */}
-          {!modoMayorista && (
+          {canal === "minorista" && (
             <div className="grid grid-cols-3 gap-3 pt-2 border-t border-gray-100">
               {[
                 { icon: CreditCard, label: "Pagás en cuotas", sub: "sin interés" },

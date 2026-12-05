@@ -53,7 +53,12 @@ export async function POST(req: NextRequest) {
     const validColor = (v: unknown) => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
     if (!validColor(config.theme?.primary) || !validColor(config.theme?.secondary) ||
         !validColor(config.theme?.background) || !validColor(config.theme?.text) ||
-        !validColor(config.theme?.accent)) {
+        !validColor(config.theme?.accent) ||
+        (config.theme?.headerText !== undefined && !validColor(config.theme.headerText)) ||
+        (config.theme?.navText !== undefined && !validColor(config.theme.navText)) ||
+        (config.theme?.headingText !== undefined && !validColor(config.theme.headingText)) ||
+        (config.theme?.mutedText !== undefined && !validColor(config.theme.mutedText)) ||
+        (config.theme?.cardText !== undefined && !validColor(config.theme.cardText))) {
       return NextResponse.json({ error: "Revisá los colores del tema" }, { status: 400 });
     }
     if (!Array.isArray(config.menuItems) || !Array.isArray(config.heroSlides) ||

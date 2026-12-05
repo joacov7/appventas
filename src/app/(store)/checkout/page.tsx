@@ -58,7 +58,11 @@ function CheckoutContent() {
   const [refDiscount, setRefDiscount] = useState(0);
   const [validatedRefCode, setValidatedRefCode] = useState<string | null>(null);
 
-  const { modoMayorista, pedidoMinimo } = useStoreFlags();
+  const { pedidoMinimo } = useStoreFlags();
+  const canales = Array.from(new Set(items.map((item) => item.canal ?? "minorista")));
+  const canal = canales[0] ?? "minorista";
+  const modoMayorista = canal === "mayorista";
+  const carritoMezclado = canales.length > 1;
   const tiersRaw = useTiers();
   const tiers = modoMayorista ? [] : tiersRaw; // sin descuentos por monto en mayorista
   const subtotal = getTotalPrice();
@@ -149,6 +153,7 @@ function CheckoutContent() {
   }
 
   async function onSubmit(data: FormData) {
+    if (carritoMezclado) { setError("No se pueden mezclar productos minoristas y mayoristas en un mismo pedido. Vaciá el carrito y continuá en una sola tienda."); return; }
     if (modoMayorista) return enviarPedidoMayorista(data);
     if (items.length === 0) return;
     if (!selectedShipping && shippingOptions.length > 0) {
@@ -186,6 +191,7 @@ function CheckoutContent() {
           referralCode: validatedRefCode ?? undefined,
           guestEmail: data.email,
           notes: data.notes,
+          canal: "minorista",
         }),
       });
 
@@ -224,6 +230,10 @@ function CheckoutContent() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (carritoMezclado) {
+    return <div className="mx-auto max-w-xl px-4 py-16 text-center"><h1 className="text-xl font-bold">Carrito con dos canales</h1><p className="mt-2 text-sm text-gray-600">No se pueden combinar compras minoristas y mayoristas. Vaciá el carrito para continuar con un solo canal.</p><Button className="mt-4" onClick={clearCart}>Vaciar carrito</Button></div>;
   }
 
   if (items.length === 0) {

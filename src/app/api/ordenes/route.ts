@@ -42,7 +42,7 @@ const createOrderSchema = z.object({
   referralCode: z.string().trim().min(1).optional(),
   guestEmail: z.string().email().optional(),
   notes: z.string().optional(),
-  canal: z.string().optional(),
+  canal: z.enum(["minorista", "mayorista"]).optional(),
 });
 
 const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -75,6 +75,15 @@ export async function POST(req: NextRequest) {
       unitPrice: 0,
     }));
     const esMayorista = body.canal === "mayorista";
+    await ensureSchema("config");
+    const storeRows: any[] = await (prisma as any).$queryRawUnsafe(
+      "SELECT config FROM catalog_config WHERE tipo = $1", "storefront_management"
+    );
+    const storeManagement = storeRows[0]?.config ?? { retail: { enabled: true }, wholesale: { enabled: true } };
+    const channelEnabled = esMayorista ? storeManagement.wholesale?.enabled !== false : storeManagement.retail?.enabled !== false;
+    if (!channelEnabled) {
+      return NextResponse.json({ error: `La tienda ${esMayorista ? "mayorista" : "minorista"} está temporalmente desactivada.` }, { status: 403 });
+    }
 
     let emailPedido = body.guestEmail ?? null;
     if (esMayorista) {

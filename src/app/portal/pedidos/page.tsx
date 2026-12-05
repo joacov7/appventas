@@ -5,14 +5,6 @@ import Link from "next/link";
 import { ArrowLeft, RefreshCw, Repeat } from "lucide-react";
 import { PortalHeader } from "../PortalHeader";
 
-async function getWholesaleDesign() {
-  try {
-    const { loadStoreConfig } = await import("@/lib/store-config");
-    return (await loadStoreConfig()).storefrontWholesale ?? null;
-  } catch {
-    return null;
-  }
-}
 
 interface Item { quantity: number; unitPrice: string; product?: { name?: string }; variant?: { name?: string } }
 interface Pedido { id: string; status: string; total: string; createdAt: string; notes?: string | null; items: Item[] }

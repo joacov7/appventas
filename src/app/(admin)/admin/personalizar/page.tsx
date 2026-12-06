@@ -29,14 +29,79 @@ const DEFAULT: Config = {
   categoryImages: {},
 };
 
+// ── Saneadores ───────────────────────────────────────────────────────────────
+// La API valida de forma estricta (colores #RRGGBB, enlaces seguros, imágenes
+// https). Si la config guardada trae algo inválido, el publish se rechaza y nada
+// se guarda. Por eso saneamos SIEMPRE al cargar, garantizando que lo enviado pase.
+const HEX6 = /^#[0-9a-fA-F]{6}$/;
+function sanColor(value: unknown, fallback: string): string {
+  if (typeof value === "string") {
+    if (HEX6.test(value)) return value;
+    const short = /^#([0-9a-fA-F]{3})$/.exec(value); // #abc → #aabbcc
+    if (short) return "#" + short[1].split("").map(c => c + c).join("");
+  }
+  return fallback;
+}
+function isSafeHref(value: unknown): value is string {
+  return typeof value === "string" && ((value.startsWith("/") && !value.startsWith("//")) || /^https:\/\//i.test(value));
+}
+function sanHref(value: unknown): string | null {
+  if (isSafeHref(value)) return value;
+  if (typeof value === "string" && value.trim() && !value.startsWith("//") && !/^https?:\/\//i.test(value)) {
+    return "/" + value.trim().replace(/^\/+/, "");
+  }
+  return null;
+}
+function sanTheme(raw: any): Config["theme"] {
+  const t = raw ?? {};
+  const out = {} as Config["theme"];
+  (Object.keys(DEFAULT.theme) as (keyof Config["theme"])[]).forEach(k => { out[k] = sanColor(t[k], DEFAULT.theme[k]); });
+  return out;
+}
+function sanMenu(raw: any): MenuItem[] {
+  const list = Array.isArray(raw) ? raw : DEFAULT.menuItems;
+  const seen = new Set<string>();
+  const out: MenuItem[] = [];
+  for (let i = 0; i < list.length && out.length < 12; i++) {
+    const it = list[i] ?? {};
+    const href = sanHref(it.href);
+    if (!href || seen.has(href)) continue;
+    seen.add(href);
+    out.push({
+      id: typeof it.id === "string" && it.id ? it.id : `item-${i}`,
+      label: ((typeof it.label === "string" ? it.label : "").slice(0, 60)) || "Enlace",
+      href,
+      enabled: it.enabled !== false,
+    });
+  }
+  return out.length ? out : DEFAULT.menuItems;
+}
+function sanSlides(raw: any): HeroSlide[] {
+  const list = Array.isArray(raw) && raw.length ? raw : DEFAULT.heroSlides;
+  const out: HeroSlide[] = [];
+  for (let i = 0; i < list.length && out.length < 5; i++) {
+    const s = list[i] ?? {};
+    out.push({
+      id: typeof s.id === "string" && s.id ? s.id : `hero-${i + 1}`,
+      title: typeof s.title === "string" ? s.title : "",
+      subtitle: typeof s.subtitle === "string" ? s.subtitle : "",
+      imageUrl: typeof s.imageUrl === "string" && /^https:\/\//i.test(s.imageUrl) ? s.imageUrl : "",
+      buttonText: typeof s.buttonText === "string" ? s.buttonText : "",
+      buttonUrl: isSafeHref(s.buttonUrl) ? s.buttonUrl : "",
+      enabled: s.enabled !== false,
+    });
+  }
+  return out.length ? out : DEFAULT.heroSlides;
+}
 function normalize(raw: any): Config {
+  const n = Number(raw?.heroIntervalSeconds);
   return {
-    theme: { ...DEFAULT.theme, ...(raw?.theme ?? {}) },
-    menuItems: Array.isArray(raw?.menuItems) ? raw.menuItems : DEFAULT.menuItems,
-    heroSlides: Array.isArray(raw?.heroSlides) && raw.heroSlides.length ? raw.heroSlides : DEFAULT.heroSlides,
-    heroIntervalSeconds: Number.isInteger(Number(raw?.heroIntervalSeconds)) && Number(raw.heroIntervalSeconds) >= 2 && Number(raw.heroIntervalSeconds) <= 30 ? Number(raw.heroIntervalSeconds) : DEFAULT.heroIntervalSeconds,
-    sections: { ...DEFAULT.sections, ...(raw?.sections ?? {}) },
-    categoryImages: raw?.categoryImages ?? {},
+    theme: sanTheme(raw?.theme),
+    menuItems: sanMenu(raw?.menuItems),
+    heroSlides: sanSlides(raw?.heroSlides),
+    heroIntervalSeconds: Number.isInteger(n) && n >= 2 && n <= 30 ? n : DEFAULT.heroIntervalSeconds,
+    sections: { categories: raw?.sections?.categories !== false, featured: raw?.sections?.featured !== false },
+    categoryImages: raw?.categoryImages && typeof raw.categoryImages === "object" ? raw.categoryImages : {},
   };
 }
 

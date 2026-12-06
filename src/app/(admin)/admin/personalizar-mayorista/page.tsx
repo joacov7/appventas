@@ -5,6 +5,7 @@ import { Eye, Monitor, Smartphone, Save, Send, RotateCcw, Palette, Image as Imag
 import { MediaUpload } from "@/components/ui/MediaUpload";
 import { StorefrontCatalogTab, type CatalogoValue } from "@/components/admin/StorefrontCatalogTab";
 import { StorefrontFichaTab } from "@/components/admin/StorefrontFichaTab";
+import { ColorField } from "@/components/admin/ColorField";
 import { FICHA_DEFAULT_MAYORISTA, sanitizeFicha, type FichaProducto } from "@/lib/storefront-home";
 
 type MenuItem = { id: string; label: string; href: string; enabled: boolean };
@@ -207,7 +208,7 @@ export default function PersonalizarTiendaPage() {
           <div className="space-y-6 p-5 sm:p-6">
             {tab === "theme" && <div className="space-y-5">
               <div><h2 className="font-semibold text-slate-900">Paleta de colores</h2><p className="mt-1 text-xs text-slate-500">Los colores se aplican al encabezado, botones, fondos y textos principales.</p></div>
-              {([{key:"primary",label:"Fondo del encabezado y navegación"},{key:"navText",label:"Letras del menú (Inicio, Catálogo…)"},{key:"headerText",label:"Letras del logo y botón de salir"},{key:"secondary",label:"Fondo de tarjetas"},{key:"cardText",label:"Letras de títulos de tarjetas"},{key:"background",label:"Fondo general"},{key:"text",label:"Texto general"},{key:"headingText",label:"Títulos de sección"},{key:"mutedText",label:"Textos secundarios"},{key:"accent",label:"Color de acento e íconos"}] as const).map(c => <label key={c.key} className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 p-3"><span className="text-sm font-medium text-slate-700">{c.label}</span><span className="flex items-center gap-3"><span className="font-mono text-xs text-slate-400">{config.theme[c.key]}</span><input type="color" value={config.theme[c.key]} onChange={e=>updateTheme(c.key,e.target.value)} className="h-10 w-14 cursor-pointer rounded-lg border-0 bg-transparent"/></span></label>)}
+              {([{key:"primary",label:"Fondo del encabezado y navegación"},{key:"navText",label:"Letras del menú (Inicio, Catálogo…)"},{key:"headerText",label:"Letras del logo y botón de salir"},{key:"secondary",label:"Fondo de tarjetas"},{key:"cardText",label:"Letras de títulos de tarjetas"},{key:"background",label:"Fondo general"},{key:"text",label:"Texto general"},{key:"headingText",label:"Títulos de sección"},{key:"mutedText",label:"Textos secundarios"},{key:"accent",label:"Color de acento e íconos"}] as const).map(c => <ColorField key={c.key} label={c.label} value={config.theme[c.key]} onChange={v=>updateTheme(c.key,v)} />)}
             </div>}
             {tab === "images" && <div className="space-y-6">
               <div className="space-y-3 rounded-xl border border-slate-200 p-4"><div><h2 className="font-semibold text-slate-900">Logo de la tienda mayorista</h2><p className="mt-1 text-xs text-slate-500">Se muestra en el encabezado del portal mayorista. Si no cargás uno, se usa el ícono por defecto.</p></div><MediaUpload urls={config.logoUrl?[config.logoUrl]:[]} onChange={urls=>setConfig(c=>({...c,logoUrl:urls[0]??""}))}/></div>

@@ -99,7 +99,7 @@ async function getCategories() {
 }
 
 interface Props {
-  searchParams: Promise<{ category?: string; search?: string; sort?: string; page?: string }>;
+  searchParams: Promise<{ category?: string; search?: string; sort?: string; page?: string; canal?: string }>;
 }
 
 function linkCon(sp: Record<string, string | undefined>, cambios: Record<string, string | undefined>) {

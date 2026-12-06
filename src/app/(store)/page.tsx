@@ -7,20 +7,30 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ProductPublic } from "@/types/product";
 import { loadStoreConfig } from "@/lib/store-config";
+import { ordenarCategorias, idsDestacados, ordenarPorIds } from "@/lib/storefront-home";
 
-async function getHomeData() {
+async function getHomeData(design: any) {
   try {
     const { prisma } = await import("@/lib/prisma");
+    const favIds = idsDestacados(design);
     const [featuredProducts, categories, heroSlides] = await Promise.all([
-      prisma.product.findMany({
-        where: { active: true, featured: true },
-        include: {
-          category: { select: { id: true, name: true, slug: true } },
-          variants: { where: { active: true }, orderBy: { price: "asc" } },
-        },
-        take: 8,
-        orderBy: { createdAt: "desc" },
-      }),
+      favIds.length
+        ? prisma.product.findMany({
+            where: { active: true, id: { in: favIds } },
+            include: {
+              category: { select: { id: true, name: true, slug: true } },
+              variants: { where: { active: true }, orderBy: { price: "asc" } },
+            },
+          })
+        : prisma.product.findMany({
+            where: { active: true, featured: true },
+            include: {
+              category: { select: { id: true, name: true, slug: true } },
+              variants: { where: { active: true }, orderBy: { price: "asc" } },
+            },
+            take: 8,
+            orderBy: { createdAt: "desc" },
+          }),
       prisma.category.findMany({
         where: { active: true },
         orderBy: { name: "asc" },
@@ -44,14 +54,19 @@ async function getHomeData() {
       return { id: c.id, name: c.name, slug: c.slug, imagen };
     }));
 
-    return { featuredProducts, categories: categoriasConImagen, heroSlides };
+    return {
+      featuredProducts: ordenarPorIds(featuredProducts, favIds),
+      categories: ordenarCategorias(categoriasConImagen, design),
+      heroSlides,
+    };
   } catch {
     return { featuredProducts: [], categories: [], heroSlides: [] };
   }
 }
 
 export default async function HomePage() {
-  const [{ featuredProducts, categories, heroSlides }, storeConfig] = await Promise.all([getHomeData(), loadStoreConfig()]);
+  const storeConfig = await loadStoreConfig();
+  const { featuredProducts, categories, heroSlides } = await getHomeData(storeConfig.storefront);
   const management = storeConfig.storefrontManagement;
   if (management?.primary === "mayorista" && management.wholesale?.enabled !== false) redirect("/portal/login");
   if (management?.retail?.enabled === false) {

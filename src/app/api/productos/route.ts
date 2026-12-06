@@ -9,11 +9,14 @@ export async function GET(req: NextRequest) {
   const category = searchParams.get("category");
   const featured = searchParams.get("featured");
   const search = searchParams.get("search");
+  const ids = searchParams.get("ids");
+  const idList = ids ? ids.split(",").map(s => s.trim()).filter(Boolean).slice(0, 100) : null;
 
   try {
     const products = await prisma.product.findMany({
       where: {
         active: true,
+        ...(idList && idList.length ? { id: { in: idList } } : {}),
         ...(category && { category: { slug: category } }),
         ...(featured === "true" && { featured: true }),
         ...(search && {

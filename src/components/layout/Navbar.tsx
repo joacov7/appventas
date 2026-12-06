@@ -10,7 +10,7 @@ import { CartDrawer } from "@/components/store/CartDrawer";
 
 type NavItem = { id: string; label: string; href: string; enabled: boolean };
 
-export function Navbar() {
+export function Navbar({ initial }: { initial?: any }) {
   const [cartOpen, setCartOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const totalItems = useCartStore((s) => s.getTotalItems());
@@ -26,13 +26,16 @@ export function Navbar() {
     esMayorista && /^\/(productos|producto)(\/|$|\?)/.test(href)
       ? (href.includes("?") ? `${href}&canal=mayorista` : `${href}?canal=mayorista`)
       : href;
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [logoAltura, setLogoAltura] = useState(40);
-  const [storeName, setStoreName] = useState("Regionales por Mayor");
-  const [textoAlCostado, setTextoAlCostado] = useState("");
-  const [design, setDesign] = useState<any>(null);
+  // Estado inicial desde la config del servidor (si llegó por props), para que el
+  // menú/logo rendericen correctos desde el primer paint y no haya "flash".
+  const [logoUrl, setLogoUrl] = useState<string | null>(initial?.logoUrl ?? null);
+  const [logoAltura, setLogoAltura] = useState(initial?.logoAltura ?? 40);
+  const [storeName, setStoreName] = useState(initial?.storeName ?? "Regionales por Mayor");
+  const [textoAlCostado, setTextoAlCostado] = useState(initial?.textoAlCostado ?? "");
+  const [design, setDesign] = useState<any>(initial ? { ...(initial.storefront ?? {}), storefrontWholesale: initial.storefrontWholesale ?? null } : null);
 
   useEffect(() => {
+    if (initial) return; // ya tenemos la config del servidor; evitamos el re-render que causaba el flash
     fetch("/api/store-config").then(r => r.json()).then(data => {
       setLogoUrl(data.logoUrl ?? null);
       setLogoAltura(data.logoAltura ?? 40);
@@ -40,6 +43,7 @@ export function Navbar() {
       setTextoAlCostado(data.textoAlCostado ?? "");
       setDesign({ ...(data.storefront ?? {}), storefrontWholesale: data.storefrontWholesale ?? null });
     }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const activeDesign = esMayorista ? (design?.storefrontWholesale ?? null) : design;

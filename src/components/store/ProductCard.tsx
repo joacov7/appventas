@@ -8,22 +8,22 @@ import { Badge } from "@/components/ui/Badge";
 import { formatPrice, formatCuotas } from "@/lib/utils";
 import { useCartStore } from "@/store/cartStore";
 import { useViewers } from "@/hooks/useViewers";
-import { useStoreFlags } from "@/hooks/useStoreFlags";
 import type { ProductPublic } from "@/types/product";
 
 interface ProductCardProps {
   product: ProductPublic;
+  canal?: "minorista" | "mayorista";
 }
 
 const LOW_STOCK_THRESHOLD = 5;
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, canal = "minorista" }: ProductCardProps) {
   const addItem = useCartStore((s) => s.addItem);
   const viewers = useViewers(product.id);
-  const { modoMayorista } = useStoreFlags();
+
 
   const mainVariant = product.variants.find((variant) => variant.stock > 0) ?? product.variants[0];
-  const prices = product.variants.map((v) => v.price).filter((price) => Number.isFinite(price) && price > 0);
+  const prices = product.variants.map((v) => v.channelPrice).filter((price): price is number => price != null && Number.isFinite(price) && price > 0);
   const minPrice = prices.length > 0 ? Math.min(...prices) : null;
   const hasStock = product.variants.some((v) => v.stock > 0);
   const minStock = product.variants.filter((v) => v.stock > 0).reduce((min, v) => Math.min(min, v.stock), Infinity);
@@ -38,7 +38,8 @@ export function ProductCard({ product }: ProductCardProps) {
       productId: product.id,
       productName: product.name,
       variantName: mainVariant.name,
-      price: mainVariant.price,
+      price: mainVariant.channelPrice ?? 0,
+      canal,
       imageUrl: mainVariant.imageUrl ?? product.imageUrls[0] ?? null,
       stock: mainVariant.stock,
       slug: product.slug,
@@ -47,7 +48,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
   return (
     <article className="group relative flex flex-col bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-      <Link href={`/producto/${product.slug}`} className="relative block">
+      <Link href={`/producto/${product.slug}${canal === "mayorista" ? "?canal=mayorista" : ""}`} className="relative block">
         {/* Imagen */}
         <div className="relative aspect-square overflow-hidden bg-white">
           <Image
@@ -78,7 +79,7 @@ export function ProductCard({ product }: ProductCardProps) {
           )}
 
           {/* Viewers (oculto en modo mayorista) */}
-          {hasStock && !modoMayorista && (
+          {hasStock && canal === "minorista" && (
             <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-black/50 text-white text-xs px-2 py-0.5 rounded-full backdrop-blur-sm pointer-events-none">
               <Eye size={10} /> {viewers} viendo
             </div>
@@ -111,7 +112,7 @@ export function ProductCard({ product }: ProductCardProps) {
             <Button
               size="sm"
               onClick={handleAddToCart}
-              disabled={!hasStock || !mainVariant}
+              disabled={!hasStock || !mainVariant || mainVariant.channelPrice == null || mainVariant.channelPrice <= 0}
               aria-label={`Agregar ${product.name} al carrito`}
             >
               <ShoppingCart size={15} />
@@ -119,7 +120,7 @@ export function ProductCard({ product }: ProductCardProps) {
           </div>
 
           {/* Cuotas (ocultas en modo mayorista) */}
-          {cuotas && hasStock && !modoMayorista && (
+          {cuotas && hasStock && canal === "minorista" && (
             <p className="text-xs text-gray-500">
               {cuotas.cuotas}x {cuotas.valorCuota}{" "}
               <span className="text-emerald-600 font-medium">sin interés</span>

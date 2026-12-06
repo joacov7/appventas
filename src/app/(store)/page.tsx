@@ -4,7 +4,9 @@ import { ProductCard } from "@/components/store/ProductCard";
 import { HeroSlider } from "@/components/store/HeroSlider";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import type { ProductPublic } from "@/types/product";
+import { loadStoreConfig } from "@/lib/store-config";
 
 async function getHomeData() {
   try {
@@ -49,12 +51,28 @@ async function getHomeData() {
 }
 
 export default async function HomePage() {
-  const { featuredProducts, categories, heroSlides } = await getHomeData();
+  const [{ featuredProducts, categories, heroSlides }, storeConfig] = await Promise.all([getHomeData(), loadStoreConfig()]);
+  const management = storeConfig.storefrontManagement;
+  if (management?.primary === "mayorista" && management.wholesale?.enabled !== false) redirect("/portal/login");
+  if (management?.retail?.enabled === false) {
+    return <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center"><h1 className="text-2xl font-bold text-gray-900">Tienda minorista temporalmente no disponible</h1><p className="mt-2 text-sm text-gray-500">Estamos realizando tareas de mantenimiento. La tienda mayorista puede continuar operando.</p></main>;
+  }
+  const design = storeConfig.storefront;
+  const theme = design?.theme ?? { primary: "#064e3b", secondary: "#ecfdf5", background: "#ffffff", text: "#111827", accent: "#059669" };
+  const customSlides = Array.isArray(design?.heroSlides) ? design.heroSlides.filter((s: any) => s.enabled) : [];
+  const showCategories = design?.sections?.categories !== false;
+  const showFeatured = design?.sections?.featured !== false;
 
   return (
-    <div>
+    <div style={{ backgroundColor: theme.background, color: theme.text }}>
       {/* Hero Slider */}
-      {heroSlides.length > 0 ? (
+      {customSlides.length > 1 && customSlides.every((s: any) => !!s.imageUrl) ? (
+        <HeroSlider intervalSeconds={design?.heroIntervalSeconds ?? 5} slides={customSlides.map((s: any, i: number) => ({ id: s.id || String(i), imageUrl: s.imageUrl, title: s.title, subtitle: s.subtitle, buttonText: s.buttonText, buttonUrl: s.buttonUrl }))} />
+      ) : customSlides.length > 0 ? (
+        <section className="relative flex min-h-[360px] items-center overflow-hidden px-4 py-16 sm:min-h-[440px]" style={{ background: customSlides[0].imageUrl ? `linear-gradient(90deg, ${theme.primary}e8, ${theme.primary}55), url(${customSlides[0].imageUrl}) center/cover` : theme.secondary, color: customSlides[0].imageUrl ? "#ffffff" : theme.text }}>
+          <div className="mx-auto w-full max-w-7xl space-y-5"><h1 className="max-w-3xl text-4xl font-bold leading-tight sm:text-5xl">{customSlides[0].title}</h1><p className="max-w-2xl text-base opacity-85 sm:text-lg">{customSlides[0].subtitle}</p>{customSlides[0].buttonText && <Link href={customSlides[0].buttonUrl || "/productos"} className="inline-flex items-center gap-2 rounded-xl px-6 py-3 font-semibold text-white transition-opacity hover:opacity-90" style={{ backgroundColor: theme.accent }}>{customSlides[0].buttonText}<ArrowRight size={18}/></Link>}</div>
+        </section>
+      ) : heroSlides.length > 0 ? (
         <HeroSlider slides={heroSlides} />
       ) : (
         <section className="bg-gradient-to-br from-emerald-50 to-teal-50 py-16 px-4">
@@ -76,20 +94,20 @@ export default async function HomePage() {
       )}
 
       {/* Categorías (círculos con foto) */}
-      {categories.length > 0 && (
+      {showCategories && categories.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <h2 className="text-2xl font-bold text-gray-900 mb-6 text-center">Nuestras categorías</h2>
+          <h2 className="mb-6 text-center text-2xl font-bold" style={{ color: theme.primary }}>Nuestras categorías</h2>
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-x-4 gap-y-6">
             {categories.map((cat: any) => (
               <Link key={cat.id} href={`/productos?category=${cat.slug}`} className="group flex flex-col items-center gap-2">
-                <div className="aspect-square w-full rounded-full overflow-hidden border-2 border-gray-100 group-hover:border-emerald-400 transition-colors bg-gray-50 flex items-center justify-center">
-                  {cat.imagen ? (
-                    <img src={cat.imagen} alt={cat.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                <div className="aspect-square w-full rounded-full overflow-hidden border-2 transition-colors flex items-center justify-center" style={{ borderColor: theme.secondary, backgroundColor: theme.secondary }}>
+                  {(design?.categoryImages?.[cat.slug] || cat.imagen) ? (
+                    <img src={design?.categoryImages?.[cat.slug] || cat.imagen} alt={cat.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                   ) : (
                     <span className="text-3xl">🧉</span>
                   )}
                 </div>
-                <span className="text-xs sm:text-sm font-medium text-gray-700 text-center group-hover:text-emerald-700 leading-tight">{cat.name}</span>
+                <span className="text-xs sm:text-sm font-medium text-center leading-tight" style={{ color: theme.text }}>{cat.name}</span>
               </Link>
             ))}
           </div>
@@ -97,12 +115,12 @@ export default async function HomePage() {
       )}
 
       {/* Productos destacados */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+      {showFeatured && <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl font-bold text-gray-900">Productos destacados</h2>
+          <h2 className="text-2xl font-bold" style={{ color: theme.primary }}>Productos destacados</h2>
           <Link
             href="/productos"
-            className="text-sm text-emerald-600 hover:underline flex items-center gap-1"
+            className="flex items-center gap-1 text-sm hover:underline" style={{ color: theme.accent }}
           >
             Ver todos <ArrowRight size={14} />
           </Link>
@@ -128,7 +146,7 @@ export default async function HomePage() {
             ))}
           </div>
         )}
-      </section>
+      </section>}
     </div>
   );
 }

@@ -58,7 +58,11 @@ function CheckoutContent() {
   const [refDiscount, setRefDiscount] = useState(0);
   const [validatedRefCode, setValidatedRefCode] = useState<string | null>(null);
 
-  const { modoMayorista, pedidoMinimo } = useStoreFlags();
+  const { pedidoMinimo } = useStoreFlags();
+  const canales = Array.from(new Set(items.map((item) => item.canal ?? "minorista")));
+  const canal = canales[0] ?? "minorista";
+  const modoMayorista = canal === "mayorista";
+  const carritoMezclado = canales.length > 1;
   const tiersRaw = useTiers();
   const tiers = modoMayorista ? [] : tiersRaw; // sin descuentos por monto en mayorista
   const subtotal = getTotalPrice();
@@ -149,6 +153,7 @@ function CheckoutContent() {
   }
 
   async function onSubmit(data: FormData) {
+    if (carritoMezclado) { setError("No se pueden mezclar productos minoristas y mayoristas en un mismo pedido. Vaciá el carrito y continuá en una sola tienda."); return; }
     if (modoMayorista) return enviarPedidoMayorista(data);
     if (items.length === 0) return;
     if (!selectedShipping && shippingOptions.length > 0) {
@@ -186,6 +191,7 @@ function CheckoutContent() {
           referralCode: validatedRefCode ?? undefined,
           guestEmail: data.email,
           notes: data.notes,
+          canal: "minorista",
         }),
       });
 
@@ -224,6 +230,10 @@ function CheckoutContent() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (carritoMezclado) {
+    return <div className="mx-auto max-w-xl px-4 py-16 text-center"><h1 className="text-xl font-bold">Carrito con dos canales</h1><p className="mt-2 text-sm text-gray-600">No se pueden combinar compras minoristas y mayoristas. Vaciá el carrito para continuar con un solo canal.</p><Button className="mt-4" onClick={clearCart}>Vaciar carrito</Button></div>;
   }
 
   if (items.length === 0) {
@@ -361,7 +371,7 @@ function CheckoutContent() {
             <h2 className="font-semibold text-gray-900">Resumen del pedido</h2>
             <div className="space-y-3 divide-y divide-gray-50">
               {items.map((item) => (
-                <div key={item.variantId} className="flex gap-3 pt-3 first:pt-0">
+                <div key={item.cartKey} className="flex gap-3 pt-3 first:pt-0">
                   <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-gray-50 shrink-0">
                     <Image src={item.imageUrl ?? "/images/placeholder.png"} alt={item.productName} fill className="object-cover" sizes="48px" />
                   </div>

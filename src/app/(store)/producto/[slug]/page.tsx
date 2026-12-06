@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import Image from "next/image";
 import { ShoppingCart, ArrowLeft, Eye, Flame, Shield, Truck, CreditCard, X, ChevronLeft, ChevronRight, ZoomIn } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { formatPrice, formatCuotas } from "@/lib/utils";
-import { useStoreFlags } from "@/hooks/useStoreFlags";
 import { useCartStore } from "@/store/cartStore";
 import { useViewers } from "@/hooks/useViewers";
 import { WhatsAppButton } from "@/components/store/WhatsAppButton";
@@ -20,7 +20,13 @@ import { CuotasModal } from "@/components/store/CuotasModal";
 const LOW_STOCK_THRESHOLD = 5;
 
 export default function ProductPage() {
+  return <Suspense fallback={<div className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-gray-400">Cargando producto…</div>}><ProductPageContent /></Suspense>;
+}
+
+function ProductPageContent() {
   const { slug } = useParams<{ slug: string }>();
+  const searchParams = useSearchParams();
+  const canal = searchParams.get("canal") === "mayorista" ? "mayorista" : "minorista";
   const [product, setProduct] = useState<ProductPublic | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<ProductVariantPublic | null>(null);
   const [loadedSlug, setLoadedSlug] = useState<string | null>(null);
@@ -30,7 +36,6 @@ export default function ProductPage() {
   const [lightbox, setLightbox] = useState<number | null>(null);
   const addItem = useCartStore((s) => s.addItem);
   const viewers = useViewers(slug);
-  const { modoMayorista } = useStoreFlags();
   const [quantity, setQuantity] = useState(1);
   const [showCuotas, setShowCuotas] = useState(false);
 
@@ -39,7 +44,11 @@ export default function ProductPage() {
 
     async function loadProduct() {
       try {
-        const response = await fetch(`/api/productos/${slug}`, { signal: controller.signal });
+        const response = await fetch(`/api/productos/${slug}?canal=${canal}`, { signal: controller.signal });
+        if (response.status === 401 && canal === "mayorista") {
+          window.location.assign("/portal/login");
+          return;
+        }
         if (!response.ok) {
           setProduct(null);
           return;
@@ -51,9 +60,18 @@ export default function ProductPage() {
           return;
         }
 
+        const rawChannelPrice = data.channelPrice;
+        const parsedChannelPrice = rawChannelPrice == null ? null : Number(rawChannelPrice);
+        const channelPrice = parsedChannelPrice != null && Number.isFinite(parsedChannelPrice) && parsedChannelPrice > 0
+          ? parsedChannelPrice
+          : null;
         const p = {
           ...data,
-          variants: data.variants.map((v: ProductVariantPublic) => ({ ...v, price: Number(v.price) })),
+          variants: data.variants.map((v: ProductVariantPublic) => ({
+            ...v,
+            price: Number(v.price),
+            channelPrice,
+          })),
         };
         setProduct(p);
         setSelectedVariant(p.variants.find((v: ProductVariantPublic) => v.stock > 0) ?? p.variants[0] ?? null);
@@ -66,7 +84,7 @@ export default function ProductPage() {
 
     loadProduct();
     return () => controller.abort();
-  }, [slug]);
+  }, [slug, canal]);
 
   function handleVariantSelect(v: ProductVariantPublic) {
     setSelectedVariant(v);
@@ -81,7 +99,8 @@ export default function ProductPage() {
       productId: product.id,
       productName: product.name,
       variantName: selectedVariant.name,
-      price: selectedVariant.price,
+      price: selectedVariant.channelPrice ?? 0,
+      canal,
       imageUrl: selectedVariant.imageUrl ?? product.imageUrls[0] ?? null,
       stock: selectedVariant.stock,
       slug: product.slug,
@@ -132,7 +151,7 @@ export default function ProductPage() {
 
   const hasStock = (selectedVariant?.stock ?? 0) > 0;
   const isLowStock = hasStock && (selectedVariant?.stock ?? 0) <= LOW_STOCK_THRESHOLD;
-  const displayPrice = selectedVariant?.price ?? 0;
+  const displayPrice = selectedVariant?.channelPrice ?? 0;
   const cuotas = displayPrice ? formatCuotas(displayPrice) : null;
 
   return (
@@ -229,9 +248,9 @@ export default function ProductPage() {
           {selectedVariant && (
             <div className="space-y-1">
               <div className="flex items-baseline gap-3">
-                <p className="text-3xl font-bold text-emerald-700">{formatPrice(displayPrice)}</p>
+                <p className="text-3xl font-bold text-emerald-700">{displayPrice > 0 ? formatPrice(displayPrice) : "Precio no disponible"}</p>
               </div>
-              {!modoMayorista && (
+              {canal === "minorista" && (
                 <div className="flex items-center gap-3">
                   {cuotas && hasStock && (
                     <p className="text-sm text-gray-600">
@@ -252,7 +271,7 @@ export default function ProductPage() {
           )}
 
           {/* Social proof (oculto en modo mayorista) */}
-          {!modoMayorista && (
+          {canal === "minorista" && (
             <div className="flex items-center gap-3 text-sm text-gray-500">
               <span className="flex items-center gap-1.5">
                 <Eye size={14} className="text-emerald-600" />
@@ -309,7 +328,7 @@ export default function ProductPage() {
                   </div>
                 </div>
               </div>
-              {!modoMayorista && <VolumePricing basePrice={selectedVariant.price} />}
+              {canal === "minorista" && <VolumePricing basePrice={selectedVariant.channelPrice ?? 0} />}
             </div>
           )}
 
@@ -336,7 +355,7 @@ export default function ProductPage() {
 
           {/* CTAs */}
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Button size="lg" onClick={handleAddToCart} disabled={!hasStock} className="flex-1">
+            <Button size="lg" onClick={handleAddToCart} disabled={!hasStock || selectedVariant?.channelPrice == null || selectedVariant.channelPrice <= 0} className="flex-1">
               <ShoppingCart size={18} />
               {added ? "¡Agregado al carrito!" : "Agregar al carrito"}
             </Button>
@@ -347,7 +366,7 @@ export default function ProductPage() {
             />
           </div>
 
-          {selectedVariant && hasStock && !modoMayorista && (
+          {selectedVariant && hasStock && canal === "minorista" && (
             <SubscribeReposicion
               variantId={selectedVariant.id}
               productName={product.name}
@@ -357,7 +376,7 @@ export default function ProductPage() {
           )}
 
           {/* Garantías (minorista) — en mayorista no aplican */}
-          {!modoMayorista && (
+          {canal === "minorista" && (
             <div className="grid grid-cols-3 gap-3 pt-2 border-t border-gray-100">
               {[
                 { icon: CreditCard, label: "Pagás en cuotas", sub: "sin interés" },

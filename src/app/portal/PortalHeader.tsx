@@ -1,44 +1,79 @@
-import Link from "next/link";
-import { Store, LogOut, Home, ShoppingBag, ClipboardList } from "lucide-react";
+"use client";
 
-// Navegación del portal mayorista: barra superior en escritorio y navegación inferior en móvil.
-export function PortalHeader() {
+import Link from "next/link";
+import { Store, LogOut, Home, ShoppingBag, ClipboardList, MessageCircle } from "lucide-react";
+
+type MenuItem = { id: string; label: string; href: string; enabled?: boolean };
+type Design = { storeName?: string; theme?: Record<string, string>; menuItems?: MenuItem[] } | null;
+
+function uniqueMenu(items: MenuItem[] | undefined): MenuItem[] {
+  const source = Array.isArray(items) ? items : [];
+  const seen = new Set<string>();
+  return source.filter((item) => {
+    if (!item || item.enabled === false || typeof item.label !== "string" || typeof item.href !== "string") return false;
+    if (!item.href.startsWith("/") && !/^https:\/\//i.test(item.href)) return false;
+    const key = item.href.trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function MenuIcon({ item }: { item: MenuItem }) {
+  const href = item.href.toLowerCase();
+  if (href === "/portal" || item.id === "home") return <Home size={20} />;
+  if (href.includes("pedido") || item.id === "orders" || item.id === "custom" || item.id === "wholesale") return <ClipboardList size={20} />;
+  if (href.includes("contact") || item.id === "contact") return <MessageCircle size={20} />;
+  return <ShoppingBag size={20} />;
+}
+
+// Recibe la configuración ya cargada en el servidor: evita mostrar un menú provisorio.
+export function PortalHeader({ design = null }: { design?: Design }) {
+  const theme = {
+    primary: "#183D32",
+    secondary: "#E8E0D2",
+    headerText: "#FFFFFF",
+    navText: "#FFFFFF",
+    ...(design?.theme ?? {}),
+  };
+  const configuredItems = uniqueMenu(design?.menuItems);
+  const items = configuredItems.length ? configuredItems : [
+    { id: "home", label: "Inicio", href: "/portal" },
+    { id: "catalog", label: "Catálogo", href: "/productos" },
+    { id: "orders", label: "Mis pedidos", href: "/portal/pedidos" },
+  ];
+
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-gray-100 bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-white/10 backdrop-blur" style={{ backgroundColor: theme.primary, color: theme.headerText }}>
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 sm:h-16 sm:px-6">
-          <Link href="/portal" className="flex min-w-0 items-center gap-2 font-bold text-gray-900">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+          <Link href="/portal" className="flex min-w-0 items-center gap-2 font-bold" style={{ color: theme.headerText }}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: theme.secondary, color: theme.primary }}>
               <Store size={19} />
             </span>
-            <span className="truncate text-sm sm:text-base">Regionales por Mayor</span>
+            <span className="truncate text-sm sm:text-base">{design?.storeName || "Regionales por Mayor"}</span>
           </Link>
-
           <nav aria-label="Navegación principal" className="ml-auto hidden items-center gap-1 md:flex">
-            <Link href="/portal" className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-50 hover:text-emerald-700">Inicio</Link>
-            <Link href="/productos" className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-50 hover:text-emerald-700">Catálogo</Link>
-            <Link href="/portal/pedidos" className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-50 hover:text-emerald-700">Mis pedidos</Link>
+            {items.map((item) => (
+              <Link key={item.id} href={item.href} className="rounded-lg px-3 py-2 text-sm font-medium transition hover:opacity-75" style={{ color: theme.navText }}>
+                {item.label}
+              </Link>
+            ))}
           </nav>
-
           <form action="/api/portal/logout" method="POST" className="ml-auto md:ml-2">
-            <button type="submit" className="flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-500 transition hover:bg-red-50 hover:text-red-600 sm:px-3 sm:text-sm">
-              <LogOut size={16} /> <span className="hidden sm:inline">Cerrar sesión</span><span className="sm:hidden">Salir</span>
+            <button type="submit" className="flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-medium transition hover:opacity-75 sm:px-3 sm:text-sm" style={{ color: theme.headerText }}>
+              <LogOut size={16} /><span className="hidden sm:inline">Cerrar sesión</span><span className="sm:hidden">Salir</span>
             </button>
           </form>
         </div>
       </header>
-
-      <nav aria-label="Navegación móvil" className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
-        <div className="mx-auto grid h-16 max-w-lg grid-cols-3">
-          <Link href="/portal" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 transition hover:text-emerald-700">
-            <Home size={20} /><span>Inicio</span>
-          </Link>
-          <Link href="/productos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 transition hover:text-emerald-700">
-            <ShoppingBag size={20} /><span>Catálogo</span>
-          </Link>
-          <Link href="/portal/pedidos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 transition hover:text-emerald-700">
-            <ClipboardList size={20} /><span>Mis pedidos</span>
-          </Link>
+      <nav aria-label="Navegación móvil" className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden" style={{ backgroundColor: theme.primary, color: theme.navText }}>
+        <div className="mx-auto grid h-16 max-w-lg" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+          {items.map((item) => (
+            <Link key={item.id} href={item.href} className="flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition hover:opacity-75" style={{ color: theme.navText }}>
+              <MenuIcon item={item} /><span className="max-w-full truncate">{item.label}</span>
+            </Link>
+          ))}
         </div>
       </nav>
     </>

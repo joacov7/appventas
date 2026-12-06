@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
 import {
   LayoutDashboard, Package, ShoppingBag, Store, LogOut, Tag, Truck, Images,
   Users, BarChart2, Mail, Layers, Gift, RefreshCw, MessageCircle, TrendingDown,
-  CircleDot, BookOpen, Megaphone, Menu, X, Settings, Bot, Brain, Cpu, CheckSquare, Factory, Calculator, CalendarDays, Inbox, Clock, Heart, Receipt, HelpCircle, Wand2, Bell, PackageCheck, Eraser, Info, Tags, Film, Target, DollarSign, Handshake, Briefcase, KanbanSquare, ScrollText, ListChecks, ChevronDown, Route,
+  CircleDot, BookOpen, Megaphone, Menu, X, Settings, Paintbrush, Bot, Brain, Cpu, CheckSquare, Factory, Calculator, CalendarDays, Inbox, Clock, Heart, Receipt, HelpCircle, Wand2, Bell, PackageCheck, Eraser, Info, Tags, Film, Target, DollarSign, Handshake, Briefcase, KanbanSquare, ScrollText, ListChecks, ChevronDown, Route,
 } from "lucide-react";
 
 const GRUPOS = [
@@ -68,11 +68,14 @@ const GRUPOS = [
     { href: "/admin/memoria", label: "Memoria", icon: Brain },
   ] },
   { grupo: "Administración y canales", items: [
+    { href: "/admin/tiendas", label: "Gestión de tiendas", icon: Store },
     { href: "/admin/usuarios", label: "Usuarios y roles", icon: Users },
     { href: "/admin/aclaraciones", label: "Aclaraciones", icon: Info },
     { href: "/admin/whatsapp", label: "Bot WhatsApp", icon: MessageCircle },
     { href: "/admin/telegram", label: "Avisos Telegram", icon: Bell },
     { href: "/admin/configuracion", label: "Configuración", icon: Settings },
+    { href: "/admin/personalizar", label: "Personalizar tienda minorista", icon: Paintbrush },
+    { href: "/admin/personalizar-mayorista", label: "Personalizar tienda mayorista", icon: Paintbrush },
   ] },
 ];
 

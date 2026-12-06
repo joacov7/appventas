@@ -2,12 +2,12 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { ShoppingBag, Menu, X, Store, Home, ClipboardList } from "lucide-react";
 import { useStoreFlags } from "@/hooks/useStoreFlags";
 import { useCartStore } from "@/store/cartStore";
 import { CartDrawer } from "@/components/store/CartDrawer";
-import { Button } from "@/components/ui/Button";
+
+type NavItem = { id: string; label: string; href: string; enabled: boolean };
 
 export function Navbar() {
   const [cartOpen, setCartOpen] = useState(false);
@@ -18,91 +18,65 @@ export function Navbar() {
   const [logoAltura, setLogoAltura] = useState(40);
   const [storeName, setStoreName] = useState("Regionales por Mayor");
   const [textoAlCostado, setTextoAlCostado] = useState("");
+  const [design, setDesign] = useState<any>(null);
 
   useEffect(() => {
-    fetch("/api/store-config")
-      .then(r => r.json())
-      .then(data => {
-        if (data.logoUrl) setLogoUrl(data.logoUrl);
-        if (data.logoAltura) setLogoAltura(data.logoAltura);
-        if (data.storeName) setStoreName(data.storeName);
-        if (data.textoAlCostado) setTextoAlCostado(data.textoAlCostado);
-      })
-      .catch(() => {});
+    fetch("/api/store-config").then(r => r.json()).then(data => {
+      setLogoUrl(data.logoUrl ?? null);
+      setLogoAltura(data.logoAltura ?? 40);
+      setStoreName(data.storeName ?? "Regionales por Mayor");
+      setTextoAlCostado(data.textoAlCostado ?? "");
+      setDesign({ ...(data.storefront ?? {}), storefrontWholesale: data.storefrontWholesale ?? null });
+    }).catch(() => {});
   }, []);
+
+  const activeDesign = modoMayorista ? (design?.storefrontWholesale ?? null) : design;
+  const theme = activeDesign?.theme ?? { primary: "#ffffff", secondary: "#f3f4f6", text: "#111827", accent: "#059669" };
+  const defaultItems: NavItem[] = [
+    { id: "home", label: "Inicio", href: "/", enabled: true },
+    { id: "catalog", label: "Catálogo", href: "/productos", enabled: true },
+    { id: "custom", label: "Personalizá tu virola", href: "/virolas", enabled: true },
+    { id: "wholesale", label: "Acceso mayoristas", href: "/portal", enabled: true },
+  ];
+  const wholesaleDefaults: NavItem[] = [
+    { id: "home", label: "Inicio", href: "/portal", enabled: true },
+    { id: "catalog", label: "Catálogo", href: "/productos", enabled: true },
+    { id: "orders", label: "Mis pedidos", href: "/portal/pedidos", enabled: true },
+  ];
+  const menuItems: NavItem[] = (Array.isArray(activeDesign?.menuItems) ? activeDesign.menuItems : (modoMayorista ? wholesaleDefaults : defaultItems))
+    .filter((item: NavItem) => item.enabled && (modoMayorista || item.id !== "wholesale"));
+  const homeHref = modoMayorista ? "/portal" : "/";
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-gray-100">
+      <header className="sticky top-0 z-30 border-b border-gray-100/70 backdrop-blur" style={{ backgroundColor: `${theme.primary}f5`, color: theme.text ?? (theme.primary === "#ffffff" ? "#111827" : "#ffffff") }}>
         <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 font-bold text-xl text-gray-900">
-            {logoUrl ? (
-              <>
-                <img src={logoUrl} alt={storeName} style={{ height: logoAltura, width: "auto", objectFit: "contain" }} />
-                {textoAlCostado && <span className="font-bold text-gray-900">{textoAlCostado}</span>}
-              </>
-            ) : (
-              <>
-                <Store size={24} className="text-emerald-600" />
-                <span>{storeName}</span>
-              </>
-            )}
+          <Link href={homeHref} className="flex min-w-0 items-center gap-2 font-bold text-xl">
+            {logoUrl ? <><img src={logoUrl} alt={storeName} style={{ height: logoAltura, width: "auto", objectFit: "contain" }} />{textoAlCostado && <span className="truncate">{textoAlCostado}</span>}</> :
+              <><Store size={24} /><span className="truncate">{storeName}</span></>}
           </Link>
-
-          {/* Desktop nav */}
-          <div className="hidden md:flex items-center gap-6 text-sm text-gray-600">
-            <Link href="/" className="hover:text-gray-900 transition-colors">Inicio</Link>
-            <Link href="/productos" className="hover:text-gray-900 transition-colors">Catálogo</Link>
-            <Link href="/virolas" className="hover:text-gray-900 transition-colors font-medium text-emerald-700">Personalizá tu virola</Link>
-            <Link href="/portal" className="hover:text-gray-900 transition-colors">Acceso mayoristas</Link>
+          <div className="hidden md:flex items-center gap-6 text-sm">
+            {menuItems.map(item => <Link key={item.id} href={item.href} className="opacity-85 transition-opacity hover:opacity-100">{item.label}</Link>)}
           </div>
-
-          {/* Actions */}
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setCartOpen(true)}
-              className="relative p-2 hover:bg-gray-100 rounded-xl transition-colors"
-              aria-label="Abrir carrito"
-            >
+            <button onClick={() => setCartOpen(true)} className="relative rounded-xl p-2 transition-colors hover:bg-black/5" aria-label="Abrir carrito">
               <ShoppingBag size={22} />
-              {totalItems > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 bg-emerald-600 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center leading-none">
-                  {totalItems > 9 ? "9+" : totalItems}
-                </span>
-              )}
+              {totalItems > 0 && <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full text-xs leading-none text-white" style={{ backgroundColor: theme.accent }}>{totalItems > 9 ? "9+" : totalItems}</span>}
             </button>
-
-            {/* Mobile menu toggle */}
-            <button
-              onClick={() => setMenuOpen(!menuOpen)}
-              className="md:hidden p-2 hover:bg-gray-100 rounded-xl"
-            >
-              {menuOpen ? <X size={22} /> : <Menu size={22} />}
-            </button>
+            <button onClick={() => setMenuOpen(!menuOpen)} className="rounded-xl p-2 hover:bg-black/5 md:hidden" aria-label="Abrir menú">{menuOpen ? <X size={22} /> : <Menu size={22} />}</button>
           </div>
         </nav>
-
-        {/* Mobile menu */}
-        {menuOpen && (
-          <div className="md:hidden border-t px-4 py-3 space-y-1">
-            <Link href="/" onClick={() => setMenuOpen(false)} className="block py-2 text-sm text-gray-700 hover:text-gray-900">Inicio</Link>
-            <Link href="/productos" onClick={() => setMenuOpen(false)} className="block py-2 text-sm text-gray-700 hover:text-gray-900">Catálogo</Link>
-            <Link href="/virolas" onClick={() => setMenuOpen(false)} className="block py-2 text-sm font-medium text-emerald-700">Personalizá tu virola</Link>
-            <Link href="/portal" onClick={() => setMenuOpen(false)} className="block py-2 text-sm text-gray-700 hover:text-gray-900">Acceso mayoristas</Link>
-          </div>
-        )}
+        {menuOpen && <div className="space-y-1 border-t border-black/10 px-4 py-3 md:hidden" style={{ backgroundColor: theme.primary, color: theme.text ?? (theme.primary === "#ffffff" ? "#111827" : "#ffffff") }}>
+          {menuItems.map(item => <Link key={item.id} href={item.href} onClick={() => setMenuOpen(false)} className="block py-2 text-sm">{item.label}</Link>)}
+        </div>}
       </header>
-
-      {modoMayorista && (
-        <nav aria-label="Navegación móvil mayorista" className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
-          <div className="mx-auto grid h-16 max-w-lg grid-cols-3">
-            <Link href="/" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 hover:text-emerald-700"><Home size={20} /><span>Inicio</span></Link>
-            <Link href="/productos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 hover:text-emerald-700"><ShoppingBag size={20} /><span>Catálogo</span></Link>
-            <Link href="/portal/pedidos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-600 hover:text-emerald-700"><ClipboardList size={20} /><span>Mis pedidos</span></Link>
-          </div>
-        </nav>
-      )}
+      {modoMayorista && <nav aria-label="Navegación móvil mayorista" className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
+        <div className="mx-auto grid h-16 max-w-lg grid-cols-3">
+          <Link href={homeHref} className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium" style={{ color: theme.text }}><Home size={20}/><span>Inicio</span></Link>
+          <Link href="/productos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium" style={{ color: theme.text }}><ShoppingBag size={20}/><span>Catálogo</span></Link>
+          <Link href="/portal/pedidos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium" style={{ color: theme.text }}><ClipboardList size={20}/><span>Mis pedidos</span></Link>
+        </div>
+      </nav>}
       <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />
     </>
   );

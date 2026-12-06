@@ -1,14 +1,19 @@
 import { isAdmin } from "@/lib/admin-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { ensureSchema } from "@/lib/db/schema";
+import { getClienteSesion } from "@/lib/cliente-auth";
 
 import { z } from "zod";
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function GET(_req: NextRequest, { params }: Params) {
+export async function GET(req: NextRequest, { params }: Params) {
+  const canal = req.nextUrl.searchParams.get("canal") === "mayorista" ? "mayorista" : "minorista";
+  if (canal === "mayorista" && !(await getClienteSesion())) return NextResponse.json({ error: "Iniciá sesión como mayorista." }, { status: 401 });
   const { id } = await params;
   try {
+    await ensureSchema("pricing");
     const product = await prisma.product.findFirst({
       where: { OR: [{ id }, { slug: id }], active: true },
       include: {
@@ -17,7 +22,14 @@ export async function GET(_req: NextRequest, { params }: Params) {
       },
     });
     if (!product) return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
-    return NextResponse.json(product);
+    const pricingRows = await (prisma as any).$queryRawUnsafe(
+      `SELECT precio_minorista, precio_mayorista FROM product_pricing WHERE product_id = $1`,
+      product.id
+    );
+    const rawPrice = canal === "mayorista" ? pricingRows[0]?.precio_mayorista : pricingRows[0]?.precio_minorista;
+    const parsedPrice = rawPrice == null ? null : Number(rawPrice);
+    const channelPrice = parsedPrice != null && Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null;
+    return NextResponse.json({ ...product, channelPrice });
   } catch {
     return NextResponse.json({ error: "Error al obtener producto" }, { status: 500 });
   }

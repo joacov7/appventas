@@ -42,7 +42,7 @@ const createOrderSchema = z.object({
   referralCode: z.string().trim().min(1).optional(),
   guestEmail: z.string().email().optional(),
   notes: z.string().optional(),
-  canal: z.string().optional(),
+  canal: z.enum(["minorista", "mayorista"]).optional(),
 });
 
 const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -57,7 +57,7 @@ function createGuestPaymentToken(orderId: string, email: string): string | null 
 
 export async function POST(req: NextRequest) {
   try {
-    await ensureSchema("ordenes");
+    await ensureSchema("ordenes", "pricing");
     const session = await auth();
     const body = createOrderSchema.parse(await req.json());
     // Consolidar renglones repetidos para validar y descontar el stock total real
@@ -75,6 +75,15 @@ export async function POST(req: NextRequest) {
       unitPrice: 0,
     }));
     const esMayorista = body.canal === "mayorista";
+    await ensureSchema("config");
+    const storeRows: any[] = await (prisma as any).$queryRawUnsafe(
+      "SELECT config FROM catalog_config WHERE tipo = $1", "storefront_management"
+    );
+    const storeManagement = storeRows[0]?.config ?? { retail: { enabled: true }, wholesale: { enabled: true } };
+    const channelEnabled = esMayorista ? storeManagement.wholesale?.enabled !== false : storeManagement.retail?.enabled !== false;
+    if (!channelEnabled) {
+      return NextResponse.json({ error: `La tienda ${esMayorista ? "mayorista" : "minorista"} está temporalmente desactivada.` }, { status: 403 });
+    }
 
     let emailPedido = body.guestEmail ?? null;
     if (esMayorista) {
@@ -105,6 +114,30 @@ export async function POST(req: NextRequest) {
       where: { id: { in: variantIds }, active: true },
     });
 
+    // Fuente de verdad por canal: nunca usar ProductVariant.price como fallback.
+    const productIds = [...new Set(variants.map((v) => v.productId))];
+    const pricingRows = productIds.length
+      ? (await (prisma as any).$queryRawUnsafe(
+          `SELECT product_id, precio_minorista, precio_mayorista
+           FROM product_pricing WHERE product_id = ANY($1::text[])`,
+          productIds
+        )) as { product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null }[]
+      : [];
+    const pricingByProduct = new Map(pricingRows.map((row) => [row.product_id, row]));
+    const priceByVariant = new Map<string, number>();
+    for (const variant of variants) {
+      const pricing = pricingByProduct.get(variant.productId);
+      const rawPrice = esMayorista ? pricing?.precio_mayorista : pricing?.precio_minorista;
+      const channelPrice = rawPrice == null ? NaN : Number(rawPrice);
+      if (!Number.isFinite(channelPrice) || channelPrice <= 0) {
+        return NextResponse.json(
+          { error: `El producto "${variant.name}" no tiene un precio ${esMayorista ? "mayorista" : "minorista"} válido. Revisá sus precios antes de continuar.` },
+          { status: 409 }
+        );
+      }
+      priceByVariant.set(variant.id, channelPrice);
+    }
+
     for (const item of body.items) {
       const variant = variants.find((v) => v.id === item.variantId);
       if (!variant) {
@@ -116,9 +149,7 @@ export async function POST(req: NextRequest) {
           { status: 409 }
         );
       }
-      if (!Number.isFinite(Number(variant.price)) || Number(variant.price) <= 0) {
-        return NextResponse.json({ error: `El producto "${variant.name}" no tiene un precio válido.` }, { status: 409 });
-      }
+
     }
 
     // El costo de envío se recupera de la base; nunca se acepta el importe del navegador.
@@ -144,7 +175,7 @@ export async function POST(req: NextRequest) {
 
     const pricedItems = body.items.map((item) => {
       const variant = variants.find((v) => v.id === item.variantId)!;
-      const basePrice = money(Number(variant.price));
+      const basePrice = money(priceByVariant.get(variant.id)!);
       const unitPrice = money(basePrice * (1 - tierPct / 100));
       return { ...item, basePrice, unitPrice, lineTotal: money(unitPrice * item.quantity) };
     });
@@ -152,7 +183,7 @@ export async function POST(req: NextRequest) {
     const grossSubtotal = money(pricedItems.reduce((sum, item) => sum + item.lineTotal, 0));
     const baseSubtotal = money(body.items.reduce((sum, item) => {
       const variant = variants.find((v) => v.id === item.variantId)!;
-      return sum + Number(variant.price) * item.quantity;
+      return sum + priceByVariant.get(variant.id)! * item.quantity;
     }, 0));
     let couponDiscount = 0;
     let couponId: string | null = null;

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, RefreshCw, Repeat } from "lucide-react";
 import { PortalHeader } from "../PortalHeader";
 
+
 interface Item { quantity: number; unitPrice: string; product?: { name?: string }; variant?: { name?: string } }
 interface Pedido { id: string; status: string; total: string; createdAt: string; notes?: string | null; items: Item[] }
 
@@ -44,7 +45,7 @@ export default function MisPedidos() {
 
   return (
     <>
-    <PortalHeader />
+    <PortalHeader design={null} />
     <main className="mx-auto max-w-5xl space-y-5 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 md:pb-10">
       <div className="flex items-center gap-2">
         <Link href="/portal" className="text-gray-400 hover:text-gray-700"><ArrowLeft size={18} /></Link>

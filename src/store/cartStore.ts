@@ -10,7 +10,7 @@ export const useCartStore = create<CartState>()(
       items: [],
 
       addItem: (newItem) => {
-        const cartKey = newItem.cartKey ?? newItem.variantId;
+        const cartKey = newItem.cartKey ?? `${newItem.variantId}:${newItem.canal ?? "minorista"}`;
         set((state) => {
           // Design items always add as new entries; regular items merge by variantId
           if (!newItem.diseno) {

@@ -15,9 +15,10 @@ interface Props {
   productName: string;
   variantName: string;
   productSlug: string;
+  texto?: string;
 }
 
-export function SubscribeReposicion({ variantId, productName, variantName, productSlug }: Props) {
+export function SubscribeReposicion({ variantId, productName, variantName, productSlug, texto }: Props) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [cantidad, setCantidad] = useState(1);
@@ -68,7 +69,7 @@ export function SubscribeReposicion({ variantId, productName, variantName, produ
         className="flex items-center gap-2 text-sm text-gray-500 hover:text-emerald-600 transition-colors"
       >
         <RefreshCw size={14} />
-        ¿Lo usás seguido? Suscribite y te avisamos cuándo reponer
+        {texto || "¿Lo usás seguido? Suscribite y te avisamos cuándo reponer"}
       </button>
     );
   }

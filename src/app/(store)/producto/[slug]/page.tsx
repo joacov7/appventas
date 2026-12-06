@@ -16,6 +16,7 @@ import type { ProductPublic, ProductVariantPublic } from "@/types/product";
 import { VolumePricing } from "@/components/store/VolumePricing";
 import { SubscribeReposicion } from "@/components/store/SubscribeReposicion";
 import { CuotasModal } from "@/components/store/CuotasModal";
+import { sanitizeFicha, FICHA_DEFAULT, FICHA_DEFAULT_MAYORISTA, type FichaProducto } from "@/lib/storefront-home";
 
 const LOW_STOCK_THRESHOLD = 5;
 
@@ -38,6 +39,16 @@ function ProductPageContent() {
   const viewers = useViewers(slug);
   const [quantity, setQuantity] = useState(1);
   const [showCuotas, setShowCuotas] = useState(false);
+  const [ficha, setFicha] = useState<FichaProducto>(canal === "mayorista" ? FICHA_DEFAULT_MAYORISTA : FICHA_DEFAULT);
+
+  // Config de la ficha por tienda (según el canal), editable desde el panel.
+  useEffect(() => {
+    const base = canal === "mayorista" ? FICHA_DEFAULT_MAYORISTA : FICHA_DEFAULT;
+    fetch("/api/store-config").then(r => r.json()).then(data => {
+      const design = canal === "mayorista" ? data?.storefrontWholesale : data?.storefront;
+      setFicha(sanitizeFicha(design?.ficha, base));
+    }).catch(() => setFicha(base));
+  }, [canal]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -250,7 +261,7 @@ function ProductPageContent() {
               <div className="flex items-baseline gap-3">
                 <p className="text-3xl font-bold text-emerald-700">{displayPrice > 0 ? formatPrice(displayPrice) : "Precio no disponible"}</p>
               </div>
-              {canal === "minorista" && (
+              {ficha.showCuotas && (
                 <div className="flex items-center gap-3">
                   {cuotas && hasStock && (
                     <p className="text-sm text-gray-600">
@@ -270,8 +281,8 @@ function ProductPageContent() {
             </div>
           )}
 
-          {/* Social proof (oculto en modo mayorista) */}
-          {canal === "minorista" && (
+          {/* Social proof — configurable por tienda */}
+          {ficha.showViewers && (
             <div className="flex items-center gap-3 text-sm text-gray-500">
               <span className="flex items-center gap-1.5">
                 <Eye size={14} className="text-emerald-600" />
@@ -328,7 +339,7 @@ function ProductPageContent() {
                   </div>
                 </div>
               </div>
-              {canal === "minorista" && <VolumePricing basePrice={selectedVariant.channelPrice ?? 0} />}
+              {ficha.showVolumePricing && <VolumePricing basePrice={selectedVariant.channelPrice ?? 0} />}
             </div>
           )}
 
@@ -345,12 +356,12 @@ function ProductPageContent() {
                   ¡Solo quedan <span className="font-bold">{selectedVariant?.stock}</span> unidades! No te quedes sin el tuyo.
                 </p>
               </div>
-            ) : (
+            ) : ficha.showStock ? (
               <div className="flex items-center gap-2 text-sm text-emerald-700">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-                En stock — listo para despachar
+                {ficha.stockText}
               </div>
-            )}
+            ) : null}
           </div>
 
           {/* CTAs */}
@@ -366,29 +377,30 @@ function ProductPageContent() {
             />
           </div>
 
-          {selectedVariant && hasStock && canal === "minorista" && (
+          {selectedVariant && hasStock && ficha.showReposicion && (
             <SubscribeReposicion
               variantId={selectedVariant.id}
               productName={product.name}
               variantName={selectedVariant.name}
               productSlug={product.slug}
+              texto={ficha.reposicionText}
             />
           )}
 
-          {/* Garantías (minorista) — en mayorista no aplican */}
-          {canal === "minorista" && (
+          {/* Sellos de confianza — configurables por tienda */}
+          {ficha.showBadges && ficha.badges.some(b => b.enabled) && (
             <div className="grid grid-cols-3 gap-3 pt-2 border-t border-gray-100">
-              {[
-                { icon: CreditCard, label: "Pagás en cuotas", sub: "sin interés" },
-                { icon: Truck, label: "Envío a todo", sub: "el país" },
-                { icon: Shield, label: "Compra", sub: "protegida" },
-              ].map(({ icon: Icon, label, sub }) => (
-                <div key={label} className="flex flex-col items-center text-center gap-1">
-                  <Icon size={18} className="text-emerald-600" />
-                  <p className="text-xs font-medium text-gray-700 leading-tight">{label}</p>
-                  <p className="text-xs text-gray-400 leading-tight">{sub}</p>
-                </div>
-              ))}
+              {ficha.badges.map((b, i) => {
+                if (!b.enabled) return null;
+                const Icon = [CreditCard, Truck, Shield][i] ?? Shield;
+                return (
+                  <div key={i} className="flex flex-col items-center text-center gap-1">
+                    <Icon size={18} className="text-emerald-600" />
+                    <p className="text-xs font-medium text-gray-700 leading-tight">{b.label}</p>
+                    <p className="text-xs text-gray-400 leading-tight">{b.sub}</p>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

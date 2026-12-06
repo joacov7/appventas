@@ -77,6 +77,9 @@ export async function POST(req: NextRequest) {
         !esListaStr(config.featuredCategories) || !esListaStr(config.featuredProducts)) {
       return NextResponse.json({ error: "Configuración de catálogo inválida" }, { status: 400 });
     }
+    if (config.ficha !== undefined && (typeof config.ficha !== "object" || config.ficha === null || Array.isArray(config.ficha))) {
+      return NextResponse.json({ error: "Configuración de ficha inválida" }, { status: 400 });
+    }
     await ensureTable();
     await writeConfig(DRAFT_KEY, config);
     if (body.action === "publish") {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ordenarCategorias, idsDestacados, ordenarPorIds } from "./storefront-home";
+import { ordenarCategorias, idsDestacados, ordenarPorIds, sanitizeFicha, FICHA_DEFAULT, FICHA_DEFAULT_MAYORISTA } from "./storefront-home";
 
 const cats = [
   { slug: "mates", name: "Mates" },
@@ -49,5 +49,34 @@ describe("ordenarPorIds", () => {
   it("sin ids: intacto", () => {
     const items = [{ id: "a" }, { id: "b" }];
     expect(ordenarPorIds(items, []).map(i => i.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("sanitizeFicha", () => {
+  it("usa el default cuando no hay nada guardado", () => {
+    expect(sanitizeFicha(null, FICHA_DEFAULT)).toEqual(FICHA_DEFAULT);
+  });
+  it("default mayorista oculta viewers/badges/reposición", () => {
+    const f = sanitizeFicha(undefined, FICHA_DEFAULT_MAYORISTA);
+    expect(f.showViewers).toBe(false);
+    expect(f.showBadges).toBe(false);
+    expect(f.showReposicion).toBe(false);
+  });
+  it("respeta overrides guardados", () => {
+    const f = sanitizeFicha({ showViewers: false, stockText: "Entrega inmediata" }, FICHA_DEFAULT);
+    expect(f.showViewers).toBe(false);
+    expect(f.stockText).toBe("Entrega inmediata");
+    expect(f.showStock).toBe(true); // lo no tocado queda en default
+  });
+  it("siempre devuelve 3 badges con labels editables", () => {
+    const f = sanitizeFicha({ badges: [{ label: "12 cuotas", sub: "fijas", enabled: false }] }, FICHA_DEFAULT);
+    expect(f.badges).toHaveLength(3);
+    expect(f.badges[0]).toEqual({ label: "12 cuotas", sub: "fijas", enabled: false });
+    expect(f.badges[1].label).toBe("Envío a todo"); // los faltantes caen al default
+  });
+  it("ignora tipos inválidos", () => {
+    const f = sanitizeFicha({ showViewers: "sí", stockText: 123 }, FICHA_DEFAULT);
+    expect(f.showViewers).toBe(true);
+    expect(f.stockText).toBe(FICHA_DEFAULT.stockText);
   });
 });

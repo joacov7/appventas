@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ShoppingBag, Menu, X, Store, Home, ClipboardList } from "lucide-react";
 import { useStoreFlags } from "@/hooks/useStoreFlags";
 import { useCartStore } from "@/store/cartStore";
@@ -14,6 +15,11 @@ export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const totalItems = useCartStore((s) => s.getTotalItems());
   const { modoMayorista } = useStoreFlags();
+  const searchParams = useSearchParams();
+  // Modo mayorista si el flag global está activo O si se está navegando el canal
+  // mayorista (?canal=mayorista). Así el catálogo compartido toma el diseño y el
+  // logo mayoristas cuando el cliente viene desde el portal.
+  const esMayorista = modoMayorista || searchParams.get("canal") === "mayorista";
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoAltura, setLogoAltura] = useState(40);
   const [storeName, setStoreName] = useState("Regionales por Mayor");
@@ -30,8 +36,11 @@ export function Navbar() {
     }).catch(() => {});
   }, []);
 
-  const activeDesign = modoMayorista ? (design?.storefrontWholesale ?? null) : design;
+  const activeDesign = esMayorista ? (design?.storefrontWholesale ?? null) : design;
   const theme = activeDesign?.theme ?? { primary: "#ffffff", secondary: "#f3f4f6", text: "#111827", accent: "#059669" };
+  // Logo: en modo mayorista se usa el logo propio del portal (si tiene); si no,
+  // cae al logo general. En minorista, el logo general de siempre.
+  const activeLogo: string | null = esMayorista ? (design?.storefrontWholesale?.logoUrl || logoUrl) : logoUrl;
   const defaultItems: NavItem[] = [
     { id: "home", label: "Inicio", href: "/", enabled: true },
     { id: "catalog", label: "Catálogo", href: "/productos", enabled: true },
@@ -43,16 +52,16 @@ export function Navbar() {
     { id: "catalog", label: "Catálogo", href: "/productos", enabled: true },
     { id: "orders", label: "Mis pedidos", href: "/portal/pedidos", enabled: true },
   ];
-  const menuItems: NavItem[] = (Array.isArray(activeDesign?.menuItems) ? activeDesign.menuItems : (modoMayorista ? wholesaleDefaults : defaultItems))
-    .filter((item: NavItem) => item.enabled && (modoMayorista || item.id !== "wholesale"));
-  const homeHref = modoMayorista ? "/portal" : "/";
+  const menuItems: NavItem[] = (Array.isArray(activeDesign?.menuItems) ? activeDesign.menuItems : (esMayorista ? wholesaleDefaults : defaultItems))
+    .filter((item: NavItem) => item.enabled && (esMayorista || item.id !== "wholesale"));
+  const homeHref = esMayorista ? "/portal" : "/";
 
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-gray-100/70 backdrop-blur" style={{ backgroundColor: `${theme.primary}f5`, color: theme.text ?? (theme.primary === "#ffffff" ? "#111827" : "#ffffff") }}>
         <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <Link href={homeHref} className="flex min-w-0 items-center gap-2 font-bold text-xl">
-            {logoUrl ? <><img src={logoUrl} alt={storeName} style={{ height: logoAltura, width: "auto", objectFit: "contain" }} />{textoAlCostado && <span className="truncate">{textoAlCostado}</span>}</> :
+            {activeLogo ? <><img src={activeLogo} alt={storeName} style={{ height: logoAltura, width: "auto", objectFit: "contain" }} />{!esMayorista && textoAlCostado && <span className="truncate">{textoAlCostado}</span>}</> :
               <><Store size={24} /><span className="truncate">{storeName}</span></>}
           </Link>
           <div className="hidden md:flex items-center gap-6 text-sm">
@@ -70,7 +79,7 @@ export function Navbar() {
           {menuItems.map(item => <Link key={item.id} href={item.href} onClick={() => setMenuOpen(false)} className="block py-2 text-sm">{item.label}</Link>)}
         </div>}
       </header>
-      {modoMayorista && <nav aria-label="Navegación móvil mayorista" className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
+      {esMayorista && <nav aria-label="Navegación móvil mayorista" className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
         <div className="mx-auto grid h-16 max-w-lg grid-cols-3">
           <Link href={homeHref} className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium" style={{ color: theme.text }}><Home size={20}/><span>Inicio</span></Link>
           <Link href="/productos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium" style={{ color: theme.text }}><ShoppingBag size={20}/><span>Catálogo</span></Link>

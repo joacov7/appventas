@@ -77,6 +77,10 @@ export async function POST(req: NextRequest) {
         (slide.buttonUrl && !safeHref(slide.buttonUrl)))) {
       return NextResponse.json({ error: "Hay banners o enlaces inválidos" }, { status: 400 });
     }
+    if (config.logoUrl !== undefined && config.logoUrl !== "" &&
+        !(typeof config.logoUrl === "string" && /^https:\/\//i.test(config.logoUrl))) {
+      return NextResponse.json({ error: "El logo debe ser una imagen válida (https)" }, { status: 400 });
+    }
     await ensureTable();
     await writeConfig(DRAFT_KEY, config);
     if (body.action === "publish") {

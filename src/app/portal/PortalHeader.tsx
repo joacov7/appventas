@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Store, LogOut, Home, ShoppingBag, ClipboardList, MessageCircle } from "lucide-react";
 
 type MenuItem = { id: string; label: string; href: string; enabled?: boolean };
-type Design = { storeName?: string; theme?: Record<string, string>; menuItems?: MenuItem[] } | null;
+type Design = { storeName?: string; theme?: Record<string, string>; menuItems?: MenuItem[]; logoUrl?: string } | null;
 
 function uniqueMenu(items: MenuItem[] | undefined): MenuItem[] {
   const source = Array.isArray(items) ? items : [];
@@ -48,10 +48,16 @@ export function PortalHeader({ design = null }: { design?: Design }) {
       <header className="sticky top-0 z-30 border-b border-white/10 backdrop-blur" style={{ backgroundColor: theme.primary, color: theme.headerText }}>
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 sm:h-16 sm:px-6">
           <Link href="/portal" className="flex min-w-0 items-center gap-2 font-bold" style={{ color: theme.headerText }}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: theme.secondary, color: theme.primary }}>
-              <Store size={19} />
-            </span>
-            <span className="truncate text-sm sm:text-base">{design?.storeName || "Regionales por Mayor"}</span>
+            {design?.logoUrl ? (
+              <img src={design.logoUrl} alt={design?.storeName || "Regionales por Mayor"} className="h-9 w-auto shrink-0 object-contain" />
+            ) : (
+              <>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: theme.secondary, color: theme.primary }}>
+                  <Store size={19} />
+                </span>
+                <span className="truncate text-sm sm:text-base">{design?.storeName || "Regionales por Mayor"}</span>
+              </>
+            )}
           </Link>
           <nav aria-label="Navegación principal" className="ml-auto hidden items-center gap-1 md:flex">
             {items.map((item) => (

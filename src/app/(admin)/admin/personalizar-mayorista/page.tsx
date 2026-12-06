@@ -13,6 +13,7 @@ type Config = {
   heroIntervalSeconds: number;
   sections: { categories: boolean; featured: boolean };
   categoryImages: Record<string, string>;
+  logoUrl: string;
 };
 const DEFAULT: Config = {
   theme: { primary: "#183D32", secondary: "#E8E0D2", background: "#FFFFFF", text: "#202923", accent: "#B87945", headerText: "#FFFFFF", navText: "#FFFFFF", headingText: "#183D32", mutedText: "#667085", cardText: "#202923" },
@@ -26,6 +27,7 @@ const DEFAULT: Config = {
   heroSlides: [{ id: "hero-1", title: "Productos regionales para tu negocio", subtitle: "Encontrá calidad, variedad y precios mayoristas.", imageUrl: "", buttonText: "Ver catálogo", buttonUrl: "/productos", enabled: true }],
   sections: { categories: true, featured: true },
   categoryImages: {},
+  logoUrl: "",
 };
 
 // ── Saneadores ───────────────────────────────────────────────────────────────
@@ -102,6 +104,7 @@ function normalize(raw: any): Config {
     heroIntervalSeconds: Number.isInteger(n) && n >= 2 && n <= 30 ? n : DEFAULT.heroIntervalSeconds,
     sections: { categories: raw?.sections?.categories !== false, featured: raw?.sections?.featured !== false },
     categoryImages: raw?.categoryImages && typeof raw.categoryImages === "object" ? raw.categoryImages : {},
+    logoUrl: typeof raw?.logoUrl === "string" && /^https:\/\//i.test(raw.logoUrl) ? raw.logoUrl : "",
   };
 }
 
@@ -185,6 +188,7 @@ export default function PersonalizarTiendaPage() {
               {([{key:"primary",label:"Fondo del encabezado y navegación"},{key:"navText",label:"Letras del menú (Inicio, Catálogo…)"},{key:"headerText",label:"Letras del logo y botón de salir"},{key:"secondary",label:"Fondo de tarjetas"},{key:"cardText",label:"Letras de títulos de tarjetas"},{key:"background",label:"Fondo general"},{key:"text",label:"Texto general"},{key:"headingText",label:"Títulos de sección"},{key:"mutedText",label:"Textos secundarios"},{key:"accent",label:"Color de acento e íconos"}] as const).map(c => <label key={c.key} className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 p-3"><span className="text-sm font-medium text-slate-700">{c.label}</span><span className="flex items-center gap-3"><span className="font-mono text-xs text-slate-400">{config.theme[c.key]}</span><input type="color" value={config.theme[c.key]} onChange={e=>updateTheme(c.key,e.target.value)} className="h-10 w-14 cursor-pointer rounded-lg border-0 bg-transparent"/></span></label>)}
             </div>}
             {tab === "images" && <div className="space-y-6">
+              <div className="space-y-3 rounded-xl border border-slate-200 p-4"><div><h2 className="font-semibold text-slate-900">Logo de la tienda mayorista</h2><p className="mt-1 text-xs text-slate-500">Se muestra en el encabezado del portal mayorista. Si no cargás uno, se usa el ícono por defecto.</p></div><MediaUpload urls={config.logoUrl?[config.logoUrl]:[]} onChange={urls=>setConfig(c=>({...c,logoUrl:urls[0]??""}))}/></div>
               <div><h2 className="font-semibold text-slate-900">Portada y banners</h2><p className="mt-1 text-xs text-slate-500">Subí varias imágenes para crear un slideshow. Podés activar, editar y ordenar cada banner.</p></div>
               <label className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4"><span><span className="block text-sm font-semibold text-slate-800">Tiempo entre banners</span><span className="text-xs text-slate-500">Cada cuánto avanza automáticamente el slideshow</span></span><span className="flex items-center gap-2"><input type="number" min={2} max={30} step={1} value={config.heroIntervalSeconds} onChange={e=>setConfig(c=>({...c,heroIntervalSeconds:Math.min(30,Math.max(2,Number(e.target.value)||2))}))} className="w-20 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"/><span className="text-sm text-slate-500">segundos</span></span></label>
               {config.heroSlides.map((slide,index)=><div key={slide.id} className="space-y-3 rounded-xl border border-slate-200 p-4">

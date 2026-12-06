@@ -28,14 +28,80 @@ const DEFAULT: Config = {
   categoryImages: {},
 };
 
+// ── Saneadores ───────────────────────────────────────────────────────────────
+// La API valida de forma estricta (colores #RRGGBB, enlaces seguros, imágenes
+// https). Si la config guardada trae algo inválido (p. ej. un color de 3 dígitos
+// o un enlace sin "/"), el publish se rechaza y nada se guarda. Por eso saneamos
+// SIEMPRE al cargar, garantizando que lo que el editor envía pase la validación.
+const HEX6 = /^#[0-9a-fA-F]{6}$/;
+function sanColor(value: unknown, fallback: string): string {
+  if (typeof value === "string") {
+    if (HEX6.test(value)) return value;
+    const short = /^#([0-9a-fA-F]{3})$/.exec(value); // #abc → #aabbcc
+    if (short) return "#" + short[1].split("").map(c => c + c).join("");
+  }
+  return fallback;
+}
+function isSafeHref(value: unknown): value is string {
+  return typeof value === "string" && ((value.startsWith("/") && !value.startsWith("//")) || /^https:\/\//i.test(value));
+}
+function sanHref(value: unknown): string | null {
+  if (isSafeHref(value)) return value;
+  if (typeof value === "string" && value.trim() && !value.startsWith("//") && !/^https?:\/\//i.test(value)) {
+    return "/" + value.trim().replace(/^\/+/, ""); // ruta relativa sin barra → se la agrega
+  }
+  return null; // http:// u otra cosa insegura → se descarta
+}
+function sanTheme(raw: any): Config["theme"] {
+  const t = raw ?? {};
+  const out = {} as Config["theme"];
+  (Object.keys(DEFAULT.theme) as (keyof Config["theme"])[]).forEach(k => { out[k] = sanColor(t[k], DEFAULT.theme[k]); });
+  return out;
+}
+function sanMenu(raw: any): MenuItem[] {
+  const list = Array.isArray(raw) ? raw : DEFAULT.menuItems;
+  const seen = new Set<string>();
+  const out: MenuItem[] = [];
+  for (let i = 0; i < list.length && out.length < 12; i++) {
+    const it = list[i] ?? {};
+    const href = sanHref(it.href);
+    if (!href || seen.has(href)) continue;
+    seen.add(href);
+    out.push({
+      id: typeof it.id === "string" && it.id ? it.id : `item-${i}`,
+      label: ((typeof it.label === "string" ? it.label : "").slice(0, 60)) || "Enlace",
+      href,
+      enabled: it.enabled !== false,
+    });
+  }
+  return out.length ? out : DEFAULT.menuItems;
+}
+function sanSlides(raw: any): HeroSlide[] {
+  const list = Array.isArray(raw) && raw.length ? raw : DEFAULT.heroSlides;
+  const out: HeroSlide[] = [];
+  for (let i = 0; i < list.length && out.length < 5; i++) {
+    const s = list[i] ?? {};
+    out.push({
+      id: typeof s.id === "string" && s.id ? s.id : `hero-${i + 1}`,
+      title: typeof s.title === "string" ? s.title : "",
+      subtitle: typeof s.subtitle === "string" ? s.subtitle : "",
+      imageUrl: typeof s.imageUrl === "string" && /^https:\/\//i.test(s.imageUrl) ? s.imageUrl : "",
+      buttonText: typeof s.buttonText === "string" ? s.buttonText : "",
+      buttonUrl: isSafeHref(s.buttonUrl) ? s.buttonUrl : "",
+      enabled: s.enabled !== false,
+    });
+  }
+  return out.length ? out : DEFAULT.heroSlides;
+}
 function normalize(raw: any): Config {
+  const n = Number(raw?.heroIntervalSeconds);
   return {
-    theme: { ...DEFAULT.theme, ...(raw?.theme ?? {}) },
-    menuItems: Array.isArray(raw?.menuItems) ? raw.menuItems.filter((item: MenuItem, index: number, all: MenuItem[]) => item && all.findIndex(other => other?.href === item.href) === index) : DEFAULT.menuItems,
-    heroSlides: Array.isArray(raw?.heroSlides) && raw.heroSlides.length ? raw.heroSlides : DEFAULT.heroSlides,
-    heroIntervalSeconds: Number.isInteger(Number(raw?.heroIntervalSeconds)) && Number(raw.heroIntervalSeconds) >= 2 && Number(raw.heroIntervalSeconds) <= 30 ? Number(raw.heroIntervalSeconds) : DEFAULT.heroIntervalSeconds,
-    sections: { ...DEFAULT.sections, ...(raw?.sections ?? {}) },
-    categoryImages: raw?.categoryImages ?? {},
+    theme: sanTheme(raw?.theme),
+    menuItems: sanMenu(raw?.menuItems),
+    heroSlides: sanSlides(raw?.heroSlides),
+    heroIntervalSeconds: Number.isInteger(n) && n >= 2 && n <= 30 ? n : DEFAULT.heroIntervalSeconds,
+    sections: { categories: raw?.sections?.categories !== false, featured: raw?.sections?.featured !== false },
+    categoryImages: raw?.categoryImages && typeof raw.categoryImages === "object" ? raw.categoryImages : {},
   };
 }
 
@@ -116,7 +182,7 @@ export default function PersonalizarTiendaPage() {
           <div className="space-y-6 p-5 sm:p-6">
             {tab === "theme" && <div className="space-y-5">
               <div><h2 className="font-semibold text-slate-900">Paleta de colores</h2><p className="mt-1 text-xs text-slate-500">Los colores se aplican al encabezado, botones, fondos y textos principales.</p></div>
-              {([{key:"primary",label:"Fondo del encabezado y navegación"},{key:"headerText",label:"Letras del encabezado superior"},{key:"navText",label:"Letras de la navegación inferior"},{key:"secondary",label:"Fondo de tarjetas"},{key:"cardText",label:"Letras de títulos de tarjetas"},{key:"background",label:"Fondo general"},{key:"text",label:"Texto general"},{key:"headingText",label:"Títulos principales"},{key:"mutedText",label:"Textos secundarios"},{key:"accent",label:"Color de acento e íconos"}] as const).map(c => <label key={c.key} className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 p-3"><span className="text-sm font-medium text-slate-700">{c.label}</span><span className="flex items-center gap-3"><span className="font-mono text-xs text-slate-400">{config.theme[c.key]}</span><input type="color" value={config.theme[c.key]} onChange={e=>updateTheme(c.key,e.target.value)} className="h-10 w-14 cursor-pointer rounded-lg border-0 bg-transparent"/></span></label>)}
+              {([{key:"primary",label:"Fondo del encabezado y navegación"},{key:"navText",label:"Letras del menú (Inicio, Catálogo…)"},{key:"headerText",label:"Letras del logo y botón de salir"},{key:"secondary",label:"Fondo de tarjetas"},{key:"cardText",label:"Letras de títulos de tarjetas"},{key:"background",label:"Fondo general"},{key:"text",label:"Texto general"},{key:"headingText",label:"Títulos de sección"},{key:"mutedText",label:"Textos secundarios"},{key:"accent",label:"Color de acento e íconos"}] as const).map(c => <label key={c.key} className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 p-3"><span className="text-sm font-medium text-slate-700">{c.label}</span><span className="flex items-center gap-3"><span className="font-mono text-xs text-slate-400">{config.theme[c.key]}</span><input type="color" value={config.theme[c.key]} onChange={e=>updateTheme(c.key,e.target.value)} className="h-10 w-14 cursor-pointer rounded-lg border-0 bg-transparent"/></span></label>)}
             </div>}
             {tab === "images" && <div className="space-y-6">
               <div><h2 className="font-semibold text-slate-900">Portada y banners</h2><p className="mt-1 text-xs text-slate-500">Subí varias imágenes para crear un slideshow. Podés activar, editar y ordenar cada banner.</p></div>

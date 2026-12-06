@@ -8,22 +8,32 @@ import { Aclaraciones } from "@/components/Aclaraciones";
 import { HeroSlider } from "@/components/store/HeroSlider";
 import { ProductCard } from "@/components/store/ProductCard";
 import { loadStoreConfig } from "@/lib/store-config";
+import { ordenarCategorias, idsDestacados, ordenarPorIds } from "@/lib/storefront-home";
 
-async function getWholesaleHomeData() {
+async function getWholesaleHomeData(design: any) {
   try {
     const { prisma } = await import("@/lib/prisma");
     const { ensureSchema } = await import("@/lib/db/schema");
     await ensureSchema("pricing");
+    const favIds = idsDestacados(design);
     const [featured, categories] = await Promise.all([
-      prisma.product.findMany({
-        where: { active: true, featured: true },
-        include: {
-          category: { select: { id: true, name: true, slug: true } },
-          variants: { where: { active: true }, orderBy: { price: "asc" } },
-        },
-        take: 8,
-        orderBy: { createdAt: "desc" },
-      }),
+      favIds.length
+        ? prisma.product.findMany({
+            where: { active: true, id: { in: favIds } },
+            include: {
+              category: { select: { id: true, name: true, slug: true } },
+              variants: { where: { active: true }, orderBy: { price: "asc" } },
+            },
+          })
+        : prisma.product.findMany({
+            where: { active: true, featured: true },
+            include: {
+              category: { select: { id: true, name: true, slug: true } },
+              variants: { where: { active: true }, orderBy: { price: "asc" } },
+            },
+            take: 8,
+            orderBy: { createdAt: "desc" },
+          }),
       prisma.category.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     ]);
     const ids = featured.map((p) => p.id);
@@ -50,14 +60,15 @@ async function getWholesaleHomeData() {
       }
       return { ...c, image };
     }));
-    return { products, categories: categoriesWithImages };
+    return { products: ordenarPorIds(products, favIds), categories: ordenarCategorias(categoriesWithImages, design) };
   } catch {
     return { products: [], categories: [] };
   }
 }
 
 export default async function PortalHome() {
-  const [ses, cfg, home] = await Promise.all([getClienteSesion(), loadStoreConfig(), getWholesaleHomeData()]);
+  const [ses, cfg] = await Promise.all([getClienteSesion(), loadStoreConfig()]);
+  const home = await getWholesaleHomeData(cfg.storefrontWholesale);
   const management = cfg.storefrontManagement;
   if (management?.wholesale?.enabled === false) {
     return <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center"><h1 className="text-2xl font-bold text-gray-900">Tienda mayorista temporalmente no disponible</h1><p className="mt-2 text-sm text-gray-500">La tienda minorista continúa disponible.</p><Link href="/" className="mt-4 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Ir a la tienda minorista</Link></main>;

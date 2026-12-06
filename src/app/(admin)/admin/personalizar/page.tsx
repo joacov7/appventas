@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Monitor, Smartphone, Save, Send, RotateCcw, Palette, Image as ImageIcon, Menu as MenuIcon, ArrowUp, ArrowDown } from "lucide-react";
+import { Eye, Monitor, Smartphone, Save, Send, RotateCcw, Palette, Image as ImageIcon, Menu as MenuIcon, ArrowUp, ArrowDown, LayoutGrid } from "lucide-react";
 import { MediaUpload } from "@/components/ui/MediaUpload";
+import { StorefrontCatalogTab, type CatalogoValue } from "@/components/admin/StorefrontCatalogTab";
 
 type MenuItem = { id: string; label: string; href: string; enabled: boolean };
 type HeroSlide = { id: string; title: string; subtitle: string; imageUrl: string; buttonText: string; buttonUrl: string; enabled: boolean };
@@ -13,6 +14,10 @@ type Config = {
   heroIntervalSeconds: number;
   sections: { categories: boolean; featured: boolean };
   categoryImages: Record<string, string>;
+  categoryOrder: string[];
+  hiddenCategories: string[];
+  featuredCategories: string[];
+  featuredProducts: string[];
 };
 const DEFAULT: Config = {
   theme: { primary: "#183D32", secondary: "#E8E0D2", background: "#FFFFFF", text: "#202923", accent: "#B87945" },
@@ -27,6 +32,10 @@ const DEFAULT: Config = {
   heroSlides: [{ id: "hero-1", title: "Productos regionales para tu negocio", subtitle: "Encontrá calidad, variedad y precios mayoristas.", imageUrl: "", buttonText: "Ver catálogo", buttonUrl: "/productos", enabled: true }],
   sections: { categories: true, featured: true },
   categoryImages: {},
+  categoryOrder: [],
+  hiddenCategories: [],
+  featuredCategories: [],
+  featuredProducts: [],
 };
 
 // ── Saneadores ───────────────────────────────────────────────────────────────
@@ -102,7 +111,15 @@ function normalize(raw: any): Config {
     heroIntervalSeconds: Number.isInteger(n) && n >= 2 && n <= 30 ? n : DEFAULT.heroIntervalSeconds,
     sections: { categories: raw?.sections?.categories !== false, featured: raw?.sections?.featured !== false },
     categoryImages: raw?.categoryImages && typeof raw.categoryImages === "object" ? raw.categoryImages : {},
+    categoryOrder: sanStrList(raw?.categoryOrder),
+    hiddenCategories: sanStrList(raw?.hiddenCategories),
+    featuredCategories: sanStrList(raw?.featuredCategories),
+    featuredProducts: sanStrList(raw?.featuredProducts),
   };
+}
+function sanStrList(raw: any): string[] {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter((x): x is string => typeof x === "string" && !!x))].slice(0, 200);
 }
 
 export default function PersonalizarTiendaPage() {
@@ -114,7 +131,7 @@ export default function PersonalizarTiendaPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
-  const [tab, setTab] = useState<"theme" | "images" | "menu">("theme");
+  const [tab, setTab] = useState<"theme" | "images" | "menu" | "catalog">("theme");
 
   useEffect(() => {
     fetch("/api/categorias").then(r=>r.json()).then(data=>setCategories(Array.isArray(data)?data:[])).catch(()=>{});
@@ -177,7 +194,7 @@ export default function PersonalizarTiendaPage() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)]">
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex border-b border-slate-100">
-            {([{id:"theme",label:"Colores",icon:Palette},{id:"images",label:"Imágenes",icon:ImageIcon},{id:"menu",label:"Menú",icon:MenuIcon}] as const).map(t => <button key={t.id} onClick={() => setTab(t.id)} className={`flex flex-1 items-center justify-center gap-2 px-3 py-4 text-sm font-semibold ${tab===t.id?"border-b-2 border-slate-900 text-slate-950":"text-slate-500 hover:text-slate-800"}`}><t.icon size={16}/>{t.label}</button>)}
+            {([{id:"theme",label:"Colores",icon:Palette},{id:"images",label:"Imágenes",icon:ImageIcon},{id:"menu",label:"Menú",icon:MenuIcon},{id:"catalog",label:"Catálogo",icon:LayoutGrid}] as const).map(t => <button key={t.id} onClick={() => setTab(t.id)} className={`flex flex-1 items-center justify-center gap-2 px-3 py-4 text-sm font-semibold ${tab===t.id?"border-b-2 border-slate-900 text-slate-950":"text-slate-500 hover:text-slate-800"}`}><t.icon size={16}/>{t.label}</button>)}
           </div>
           <div className="space-y-6 p-5 sm:p-6">
             {tab === "theme" && <div className="space-y-5">
@@ -204,6 +221,7 @@ export default function PersonalizarTiendaPage() {
               {config.menuItems.map((item,index)=><div key={item.id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3"><span className="w-5 text-xs text-slate-400">{index+1}</span><div className="flex flex-col"><button type="button" disabled={index===0} onClick={()=>moveMenu(index,-1)} className="p-0.5 text-slate-400 disabled:opacity-20" aria-label="Mover arriba"><ArrowUp size={13}/></button><button type="button" disabled={index===config.menuItems.length-1} onClick={()=>moveMenu(index,1)} className="p-0.5 text-slate-400 disabled:opacity-20" aria-label="Mover abajo"><ArrowDown size={13}/></button></div><div className="min-w-0 flex-1 space-y-1"><input value={item.label} onChange={e=>updateMenu(item.id,{label:e.target.value})} className="w-full border-0 p-0 text-sm font-semibold text-slate-800 focus:ring-0"/><p className="text-xs text-slate-400">{item.href}</p></div><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={item.enabled} onChange={e=>updateMenu(item.id,{enabled:e.target.checked})}/> Mostrar</label></div>)}
               <div className="space-y-2 border-t border-slate-100 pt-4"><h3 className="text-sm font-semibold text-slate-800">Inicio</h3>{([{key:"categories",label:"Categorías"},{key:"featured",label:"Productos destacados"}] as const).map(s=><label key={s.key} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-700"><span>{s.label}</span><input type="checkbox" checked={config.sections[s.key]} onChange={e=>setConfig(c=>({...c,sections:{...c.sections,[s.key]:e.target.checked}}))}/></label>)}</div>
             </div>}
+            {tab === "catalog" && <StorefrontCatalogTab categories={categories} value={{ categoryOrder: config.categoryOrder, hiddenCategories: config.hiddenCategories, featuredCategories: config.featuredCategories, featuredProducts: config.featuredProducts }} onChange={(v: CatalogoValue) => setConfig(c => ({ ...c, ...v }))} />}
           </div>
         </section>
         <section className="space-y-3">

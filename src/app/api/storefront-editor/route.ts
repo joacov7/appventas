@@ -72,6 +72,11 @@ export async function POST(req: NextRequest) {
         (slide.buttonUrl && !safeHref(slide.buttonUrl)))) {
       return NextResponse.json({ error: "Hay banners o enlaces inválidos" }, { status: 400 });
     }
+    const esListaStr = (v: unknown) => v === undefined || (Array.isArray(v) && v.every(x => typeof x === "string") && v.length <= 200);
+    if (!esListaStr(config.categoryOrder) || !esListaStr(config.hiddenCategories) ||
+        !esListaStr(config.featuredCategories) || !esListaStr(config.featuredProducts)) {
+      return NextResponse.json({ error: "Configuración de catálogo inválida" }, { status: 400 });
+    }
     await ensureTable();
     await writeConfig(DRAFT_KEY, config);
     if (body.action === "publish") {

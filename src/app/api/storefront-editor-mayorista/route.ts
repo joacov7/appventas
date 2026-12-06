@@ -81,6 +81,11 @@ export async function POST(req: NextRequest) {
         !(typeof config.logoUrl === "string" && /^https:\/\//i.test(config.logoUrl))) {
       return NextResponse.json({ error: "El logo debe ser una imagen válida (https)" }, { status: 400 });
     }
+    const esListaStr = (v: unknown) => v === undefined || (Array.isArray(v) && v.every(x => typeof x === "string") && v.length <= 200);
+    if (!esListaStr(config.categoryOrder) || !esListaStr(config.hiddenCategories) ||
+        !esListaStr(config.featuredCategories) || !esListaStr(config.featuredProducts)) {
+      return NextResponse.json({ error: "Configuración de catálogo inválida" }, { status: 400 });
+    }
     await ensureTable();
     await writeConfig(DRAFT_KEY, config);
     if (body.action === "publish") {

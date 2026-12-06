@@ -14,6 +14,24 @@ export async function GET(req: NextRequest) {
   if (!(await isAdmin())) return NextResponse.json({ error: "Sin autorización" }, { status: 401 });
   await ready();
   const mode = req.nextUrl.searchParams.get("mode") || "prospectos";
+  if (mode === "geocode") {
+    const q = (req.nextUrl.searchParams.get("q") || "").trim().slice(0, 180);
+    if (!q) return NextResponse.json({ error: "Indicá el punto de partida." }, { status: 400 });
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1&addressdetails=0`;
+      const r = await fetch(url, { headers: { "User-Agent": "RegionalesPorMayor/1.0 (rutas comerciales)" }, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return NextResponse.json({ error: "No se pudo geocodificar el punto de partida." }, { status: 502 });
+      const arr = await r.json();
+      const hit = Array.isArray(arr) ? arr[0] : null;
+      const lat = Number(hit?.lat), lon = Number(hit?.lon);
+      if (!hit || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+        return NextResponse.json({ error: "No se encontró ese lugar. Probá con 'Ciudad, Provincia'." }, { status: 404 });
+      }
+      return NextResponse.json({ lat, lon, nombre: String(hit.display_name || q) });
+    } catch {
+      return NextResponse.json({ error: "No se pudo geocodificar el punto de partida." }, { status: 502 });
+    }
+  }
   if (mode === "ventas") {
     await ensureSchema("ventas_registradas");
     await ensureSchema("pricing");

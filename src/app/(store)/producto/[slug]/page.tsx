@@ -27,7 +27,16 @@ export default function ProductPage() {
 function ProductPageContent() {
   const { slug } = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
-  const canal = searchParams.get("canal") === "mayorista" ? "mayorista" : "minorista";
+  const canalParam = searchParams.get("canal");
+  const [canal, setCanal] = useState<"mayorista" | "minorista">(canalParam === "mayorista" ? "mayorista" : "minorista");
+
+  // Respaldo por sesión: si no vino el canal en la URL pero hay sesión mayorista
+  // activa, mostramos la ficha en mayorista (precios/diseño del canal correcto).
+  useEffect(() => {
+    if (canalParam) { setCanal(canalParam === "mayorista" ? "mayorista" : "minorista"); return; }
+    fetch("/api/portal/me").then(r => r.json()).then(d => { if (d?.email) setCanal("mayorista"); }).catch(() => {});
+  }, [canalParam]);
+
   const [product, setProduct] = useState<ProductPublic | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<ProductVariantPublic | null>(null);
   const [loadedSlug, setLoadedSlug] = useState<string | null>(null);

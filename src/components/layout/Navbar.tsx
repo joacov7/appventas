@@ -20,6 +20,12 @@ export function Navbar() {
   // mayorista (?canal=mayorista). Así el catálogo compartido toma el diseño y el
   // logo mayoristas cuando el cliente viene desde el portal.
   const esMayorista = modoMayorista || searchParams.get("canal") === "mayorista";
+  // En modo mayorista, los links a páginas compartidas (catálogo/producto)
+  // mantienen el canal para que no se mezcle con la tienda minorista.
+  const withCanal = (href: string) =>
+    esMayorista && /^\/(productos|producto)(\/|$|\?)/.test(href)
+      ? (href.includes("?") ? `${href}&canal=mayorista` : `${href}?canal=mayorista`)
+      : href;
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoAltura, setLogoAltura] = useState(40);
   const [storeName, setStoreName] = useState("Regionales por Mayor");
@@ -65,7 +71,7 @@ export function Navbar() {
               <><Store size={24} /><span className="truncate">{storeName}</span></>}
           </Link>
           <div className="hidden md:flex items-center gap-6 text-sm">
-            {menuItems.map(item => <Link key={item.id} href={item.href} className="opacity-85 transition-opacity hover:opacity-100">{item.label}</Link>)}
+            {menuItems.map(item => <Link key={item.id} href={withCanal(item.href)} className="opacity-85 transition-opacity hover:opacity-100">{item.label}</Link>)}
           </div>
           <div className="flex items-center gap-2">
             <button onClick={() => setCartOpen(true)} className="relative rounded-xl p-2 transition-colors hover:bg-black/5" aria-label="Abrir carrito">
@@ -76,13 +82,13 @@ export function Navbar() {
           </div>
         </nav>
         {menuOpen && <div className="space-y-1 border-t border-black/10 px-4 py-3 md:hidden" style={{ backgroundColor: theme.primary, color: theme.text ?? (theme.primary === "#ffffff" ? "#111827" : "#ffffff") }}>
-          {menuItems.map(item => <Link key={item.id} href={item.href} onClick={() => setMenuOpen(false)} className="block py-2 text-sm">{item.label}</Link>)}
+          {menuItems.map(item => <Link key={item.id} href={withCanal(item.href)} onClick={() => setMenuOpen(false)} className="block py-2 text-sm">{item.label}</Link>)}
         </div>}
       </header>
       {esMayorista && <nav aria-label="Navegación móvil mayorista" className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
         <div className="mx-auto grid h-16 max-w-lg grid-cols-3">
           <Link href={homeHref} className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium" style={{ color: theme.text }}><Home size={20}/><span>Inicio</span></Link>
-          <Link href="/productos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium" style={{ color: theme.text }}><ShoppingBag size={20}/><span>Catálogo</span></Link>
+          <Link href={withCanal("/productos")} className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium" style={{ color: theme.text }}><ShoppingBag size={20}/><span>Catálogo</span></Link>
           <Link href="/portal/pedidos" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium" style={{ color: theme.text }}><ClipboardList size={20}/><span>Mis pedidos</span></Link>
         </div>
       </nav>}

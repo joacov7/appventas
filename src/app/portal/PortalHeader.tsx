@@ -42,6 +42,12 @@ export function PortalHeader({ design = null }: { design?: Design }) {
     { id: "catalog", label: "Catálogo", href: "/productos" },
     { id: "orders", label: "Mis pedidos", href: "/portal/pedidos" },
   ];
+  // Los links a las páginas compartidas (catálogo/producto) deben mantener el
+  // canal mayorista para que NO se mezcle con la tienda minorista.
+  const withCanal = (href: string) =>
+    /^\/(productos|producto)(\/|$|\?)/.test(href)
+      ? (href.includes("?") ? `${href}&canal=mayorista` : `${href}?canal=mayorista`)
+      : href;
 
   return (
     <>
@@ -61,7 +67,7 @@ export function PortalHeader({ design = null }: { design?: Design }) {
           </Link>
           <nav aria-label="Navegación principal" className="ml-auto hidden items-center gap-1 md:flex">
             {items.map((item) => (
-              <Link key={item.id} href={item.href} className="rounded-lg px-3 py-2 text-sm font-medium transition hover:opacity-75" style={{ color: theme.navText }}>
+              <Link key={item.id} href={withCanal(item.href)} className="rounded-lg px-3 py-2 text-sm font-medium transition hover:opacity-75" style={{ color: theme.navText }}>
                 {item.label}
               </Link>
             ))}
@@ -76,7 +82,7 @@ export function PortalHeader({ design = null }: { design?: Design }) {
       <nav aria-label="Navegación móvil" className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden" style={{ backgroundColor: theme.primary, color: theme.navText }}>
         <div className="mx-auto grid h-16 max-w-lg" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
           {items.map((item) => (
-            <Link key={item.id} href={item.href} className="flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition hover:opacity-75" style={{ color: theme.navText }}>
+            <Link key={item.id} href={withCanal(item.href)} className="flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition hover:opacity-75" style={{ color: theme.navText }}>
               <MenuIcon item={item} /><span className="max-w-full truncate">{item.label}</span>
             </Link>
           ))}

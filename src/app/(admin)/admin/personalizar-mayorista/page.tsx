@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Monitor, Smartphone, Save, Send, RotateCcw, Palette, Image as ImageIcon, Menu as MenuIcon, ArrowUp, ArrowDown, LayoutGrid } from "lucide-react";
+import { Eye, Monitor, Smartphone, Save, Send, RotateCcw, Palette, Image as ImageIcon, Menu as MenuIcon, ArrowUp, ArrowDown, LayoutGrid, FileText } from "lucide-react";
 import { MediaUpload } from "@/components/ui/MediaUpload";
 import { StorefrontCatalogTab, type CatalogoValue } from "@/components/admin/StorefrontCatalogTab";
+import { StorefrontFichaTab } from "@/components/admin/StorefrontFichaTab";
+import { FICHA_DEFAULT_MAYORISTA, sanitizeFicha, type FichaProducto } from "@/lib/storefront-home";
 
 type MenuItem = { id: string; label: string; href: string; enabled: boolean };
 type HeroSlide = { id: string; title: string; subtitle: string; imageUrl: string; buttonText: string; buttonUrl: string; enabled: boolean };
@@ -19,6 +21,7 @@ type Config = {
   hiddenCategories: string[];
   featuredCategories: string[];
   featuredProducts: string[];
+  ficha: FichaProducto;
 };
 const DEFAULT: Config = {
   theme: { primary: "#183D32", secondary: "#E8E0D2", background: "#FFFFFF", text: "#202923", accent: "#B87945", headerText: "#FFFFFF", navText: "#FFFFFF", headingText: "#183D32", mutedText: "#667085", cardText: "#202923" },
@@ -37,6 +40,7 @@ const DEFAULT: Config = {
   hiddenCategories: [],
   featuredCategories: [],
   featuredProducts: [],
+  ficha: FICHA_DEFAULT_MAYORISTA,
 };
 
 // ── Saneadores ───────────────────────────────────────────────────────────────
@@ -118,6 +122,7 @@ function normalize(raw: any): Config {
     hiddenCategories: sanStrList(raw?.hiddenCategories),
     featuredCategories: sanStrList(raw?.featuredCategories),
     featuredProducts: sanStrList(raw?.featuredProducts),
+    ficha: sanitizeFicha(raw?.ficha, FICHA_DEFAULT_MAYORISTA),
   };
 }
 function sanStrList(raw: any): string[] {
@@ -134,7 +139,7 @@ export default function PersonalizarTiendaPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
-  const [tab, setTab] = useState<"theme" | "images" | "menu" | "catalog">("theme");
+  const [tab, setTab] = useState<"theme" | "images" | "menu" | "catalog" | "ficha">("theme");
 
   useEffect(() => {
     fetch("/api/categorias").then(r=>r.json()).then(data=>setCategories(Array.isArray(data)?data:[])).catch(()=>{});
@@ -197,7 +202,7 @@ export default function PersonalizarTiendaPage() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)]">
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex border-b border-slate-100">
-            {([{id:"theme",label:"Colores",icon:Palette},{id:"images",label:"Imágenes",icon:ImageIcon},{id:"menu",label:"Menú",icon:MenuIcon},{id:"catalog",label:"Catálogo",icon:LayoutGrid}] as const).map(t => <button key={t.id} onClick={() => setTab(t.id)} className={`flex flex-1 items-center justify-center gap-2 px-3 py-4 text-sm font-semibold ${tab===t.id?"border-b-2 border-slate-900 text-slate-950":"text-slate-500 hover:text-slate-800"}`}><t.icon size={16}/>{t.label}</button>)}
+            {([{id:"theme",label:"Colores",icon:Palette},{id:"images",label:"Imágenes",icon:ImageIcon},{id:"menu",label:"Menú",icon:MenuIcon},{id:"catalog",label:"Catálogo",icon:LayoutGrid},{id:"ficha",label:"Ficha",icon:FileText}] as const).map(t => <button key={t.id} onClick={() => setTab(t.id)} className={`flex flex-1 items-center justify-center gap-2 px-3 py-4 text-sm font-semibold ${tab===t.id?"border-b-2 border-slate-900 text-slate-950":"text-slate-500 hover:text-slate-800"}`}><t.icon size={16}/>{t.label}</button>)}
           </div>
           <div className="space-y-6 p-5 sm:p-6">
             {tab === "theme" && <div className="space-y-5">
@@ -226,6 +231,7 @@ export default function PersonalizarTiendaPage() {
               <div className="space-y-2 border-t border-slate-100 pt-4"><h3 className="text-sm font-semibold text-slate-800">Inicio</h3>{([{key:"categories",label:"Categorías"},{key:"featured",label:"Productos destacados"}] as const).map(s=><label key={s.key} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-700"><span>{s.label}</span><input type="checkbox" checked={config.sections[s.key]} onChange={e=>setConfig(c=>({...c,sections:{...c.sections,[s.key]:e.target.checked}}))}/></label>)}</div>
             </div>}
             {tab === "catalog" && <StorefrontCatalogTab categories={categories} value={{ categoryOrder: config.categoryOrder, hiddenCategories: config.hiddenCategories, featuredCategories: config.featuredCategories, featuredProducts: config.featuredProducts }} onChange={(v: CatalogoValue) => setConfig(c => ({ ...c, ...v }))} />}
+            {tab === "ficha" && <StorefrontFichaTab value={config.ficha} onChange={(f: FichaProducto) => setConfig(c => ({ ...c, ficha: f }))} />}
           </div>
         </section>
         <section className="space-y-3">

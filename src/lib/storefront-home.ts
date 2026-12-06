@@ -52,3 +52,63 @@ export function ordenarPorIds<T extends { id: string }>(items: T[], ids: string[
   const pos = new Map(ids.map((id, i) => [id, i]));
   return items.slice().sort((a, b) => (pos.get(a.id) ?? 9999) - (pos.get(b.id) ?? 9999));
 }
+
+// ── Ficha de producto: textos y visibilidad configurables por tienda ───────────
+export interface FichaBadge { label: string; sub: string; enabled: boolean }
+export interface FichaProducto {
+  showViewers: boolean;        // "X personas viendo esto ahora"
+  showCuotas: boolean;         // "N cuotas de $X"
+  showVolumePricing: boolean;  // tabla "Descuento por monto del carrito"
+  showStock: boolean;          // "En stock — listo para despachar"
+  stockText: string;
+  showReposicion: boolean;     // "¿Lo usás seguido? Suscribite…"
+  reposicionText: string;
+  showBadges: boolean;         // 3 badges de confianza
+  badges: FichaBadge[];        // exactamente 3
+}
+
+const BADGES_DEFAULT: FichaBadge[] = [
+  { label: "Pagás en cuotas", sub: "sin interés", enabled: true },
+  { label: "Envío a todo", sub: "el país", enabled: true },
+  { label: "Compra", sub: "protegida", enabled: true },
+];
+
+// Default minorista: muestra todo (comportamiento histórico de la tienda pública).
+export const FICHA_DEFAULT: FichaProducto = {
+  showViewers: true, showCuotas: true, showVolumePricing: true,
+  showStock: true, stockText: "En stock — listo para despachar",
+  showReposicion: true, reposicionText: "¿Lo usás seguido? Suscribite y te avisamos cuándo reponer",
+  showBadges: true, badges: BADGES_DEFAULT,
+};
+// Default mayorista: histórico = estos elementos no se mostraban en el portal.
+export const FICHA_DEFAULT_MAYORISTA: FichaProducto = {
+  ...FICHA_DEFAULT,
+  showViewers: false, showCuotas: false, showVolumePricing: false, showReposicion: false, showBadges: false,
+};
+
+// Mezcla lo guardado sobre un default (según la tienda), saneando tipos.
+export function sanitizeFicha(raw: any, base: FichaProducto): FichaProducto {
+  const r = raw ?? {};
+  const bool = (v: unknown, d: boolean) => typeof v === "boolean" ? v : d;
+  const str = (v: unknown, d: string) => typeof v === "string" ? v : d;
+  const badgesRaw = Array.isArray(r.badges) ? r.badges : base.badges;
+  const badges: FichaBadge[] = base.badges.map((def, i) => {
+    const b = badgesRaw[i] ?? {};
+    return {
+      label: (typeof b.label === "string" ? b.label : def.label).slice(0, 40) || def.label,
+      sub: (typeof b.sub === "string" ? b.sub : def.sub).slice(0, 40),
+      enabled: bool(b.enabled, def.enabled),
+    };
+  });
+  return {
+    showViewers: bool(r.showViewers, base.showViewers),
+    showCuotas: bool(r.showCuotas, base.showCuotas),
+    showVolumePricing: bool(r.showVolumePricing, base.showVolumePricing),
+    showStock: bool(r.showStock, base.showStock),
+    stockText: str(r.stockText, base.stockText).slice(0, 120) || base.stockText,
+    showReposicion: bool(r.showReposicion, base.showReposicion),
+    reposicionText: str(r.reposicionText, base.reposicionText).slice(0, 160) || base.reposicionText,
+    showBadges: bool(r.showBadges, base.showBadges),
+    badges,
+  };
+}

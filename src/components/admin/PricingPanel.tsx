@@ -78,6 +78,7 @@ export function PricingPanel({ productId }: { productId: string }) {
   });
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [costo, setCosto] = useState("");
+  const [descuentoPct, setDescuentoPct] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -97,6 +98,7 @@ export function PricingPanel({ productId }: { productId: string }) {
           const p = data.pricing;
           setPricing(p);
           setCosto(p.costo != null ? String(Number(p.costo)) : "");
+          setDescuentoPct(p.descuento_pct != null ? String(Number(p.descuento_pct)) : "");
           setOverrides({
             minorista: p.precio_minorista != null ? String(Math.round(Number(p.precio_minorista))) : "",
             mayorista: p.precio_mayorista != null ? String(Math.round(Number(p.precio_mayorista))) : "",
@@ -172,6 +174,7 @@ export function PricingPanel({ productId }: { productId: string }) {
           mayorista_manual: manualFlags.mayorista,
           distribuidor_manual: manualFlags.distribuidor,
           precios_medios_pago: mediosPago,
+          descuento_pct: parseFloat(descuentoPct) || 0,
         }),
       });
       const result = await response.json().catch(() => ({}));
@@ -372,6 +375,30 @@ export function PricingPanel({ productId }: { productId: string }) {
           </div>
         </div>
       )}
+
+      {/* Descuento / oferta */}
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">Descuento / oferta (%)</label>
+        <div className="relative max-w-[160px]">
+          <input
+            type="number" min="0" max="90" step="1"
+            value={descuentoPct}
+            onChange={e => setDescuentoPct(e.target.value)}
+            placeholder="0"
+            className="w-full border border-gray-200 rounded-xl pr-7 pl-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-rose-400"
+          />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">%</span>
+        </div>
+        <p className="text-xs text-gray-400 mt-1">
+          Aplica a ambos canales sobre el precio del canal. Muestra un cartelito “X% OFF” y
+          <b> no se acumula</b> con cupones ni otras promos. Dejá 0 para quitar la oferta.
+        </p>
+        {Number(descuentoPct) > 0 && getEffective("minorista") && (
+          <p className="text-xs text-rose-600 mt-1">
+            Ej. minorista: {fmt(getEffective("minorista"))} → <b>{fmt(Math.round((getEffective("minorista") as number) * (1 - Math.min(Number(descuentoPct), 90) / 100)))}</b>
+          </p>
+        )}
+      </div>
 
       {saveError && <p role="alert" className="text-sm text-red-600">{saveError}</p>}
 

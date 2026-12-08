@@ -80,14 +80,23 @@ async function getProductsByIds(ids: string[], mayorista: boolean) {
     },
   });
   const pricingRows = await (prisma as any).$queryRawUnsafe(
-    `SELECT product_id, precio_minorista, precio_mayorista FROM product_pricing WHERE product_id = ANY($1::text[])`, ids
-  ) as Array<{ product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null }>;
+    `SELECT product_id, precio_minorista, precio_mayorista, descuento_pct FROM product_pricing WHERE product_id = ANY($1::text[])`, ids
+  ) as Array<{ product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null; descuento_pct: string | number | null }>;
   const pricingByProduct = new Map(pricingRows.map((row) => [row.product_id, row]));
+  const { aplicarDescuento, normalizarPct } = await import("@/lib/descuento");
   const withChannelPrice = prods.map((product) => {
     const row = pricingByProduct.get(product.id);
     const raw = mayorista ? row?.precio_mayorista : row?.precio_minorista;
-    const channelPrice = raw == null ? null : Number(raw);
-    return { ...product, variants: product.variants.map((variant) => ({ ...variant, channelPrice: channelPrice != null && Number.isFinite(channelPrice) && channelPrice > 0 ? channelPrice : null })) };
+    const base = raw == null ? null : Number(raw);
+    const original = base != null && Number.isFinite(base) && base > 0 ? base : null;
+    const pct = normalizarPct(row?.descuento_pct);
+    const channelPrice = original != null ? aplicarDescuento(original, pct) : null;
+    return {
+      ...product,
+      descuentoPct: original != null && pct > 0 ? pct : null,
+      channelPriceOriginal: original != null && pct > 0 ? Math.round(original) : null,
+      variants: product.variants.map((variant) => ({ ...variant, channelPrice })),
+    };
   });
   // Reordenar según el orden que devolvió el SQL.
   const pos = new Map(ids.map((id, i) => [id, i]));

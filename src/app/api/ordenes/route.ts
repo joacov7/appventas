@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ensureSchema } from "@/lib/db/schema";
 import { getClienteSesion } from "@/lib/cliente-auth";
 import { loadPrimeraCompra } from "@/lib/primera-compra";
+import { normalizarPct } from "@/lib/descuento";
 
 async function getTiersFromDB(): Promise<{ min_qty: number; descuento_pct: number }[]> {
   try {
@@ -123,13 +124,14 @@ export async function POST(req: NextRequest) {
     const productIds = [...new Set(variants.map((v) => v.productId))];
     const pricingRows = productIds.length
       ? (await (prisma as any).$queryRawUnsafe(
-          `SELECT product_id, precio_minorista, precio_mayorista
+          `SELECT product_id, precio_minorista, precio_mayorista, descuento_pct
            FROM product_pricing WHERE product_id = ANY($1::text[])`,
           productIds
-        )) as { product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null }[]
+        )) as { product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null; descuento_pct: string | number | null }[]
       : [];
     const pricingByProduct = new Map(pricingRows.map((row) => [row.product_id, row]));
     const priceByVariant = new Map<string, number>();
+    const pctByVariant = new Map<string, number>();
     for (const variant of variants) {
       const pricing = pricingByProduct.get(variant.productId);
       const rawPrice = esMayorista ? pricing?.precio_mayorista : pricing?.precio_minorista;
@@ -141,6 +143,7 @@ export async function POST(req: NextRequest) {
         );
       }
       priceByVariant.set(variant.id, channelPrice);
+      pctByVariant.set(variant.id, normalizarPct(pricing?.descuento_pct));
     }
 
     for (const item of body.items) {
@@ -181,8 +184,13 @@ export async function POST(req: NextRequest) {
     const pricedItems = body.items.map((item) => {
       const variant = variants.find((v) => v.id === item.variantId)!;
       const basePrice = money(priceByVariant.get(variant.id)!);
-      const unitPrice = money(basePrice * (1 - tierPct / 100));
-      return { ...item, basePrice, unitPrice, lineTotal: money(unitPrice * item.quantity) };
+      const pct = pctByVariant.get(variant.id) ?? 0;
+      const enOferta = pct > 0;
+      // Si el producto tiene descuento propio, no se le aplica además el tier/escala.
+      const unitPrice = enOferta
+        ? money(basePrice * (1 - pct / 100))
+        : money(basePrice * (1 - tierPct / 100));
+      return { ...item, basePrice, enOferta, unitPrice, lineTotal: money(unitPrice * item.quantity) };
     });
 
     const grossSubtotal = money(pricedItems.reduce((sum, item) => sum + item.lineTotal, 0));
@@ -198,6 +206,9 @@ export async function POST(req: NextRequest) {
       const variant = variants.find((v) => v.id === item.variantId)!;
       return sum + priceByVariant.get(variant.id)! * item.quantity;
     }, 0));
+    // Base elegible para cupón/referido/primera compra: SOLO los renglones sin
+    // descuento propio. Los productos en oferta no reciben otras promos.
+    const promoBase = money(pricedItems.reduce((sum, item) => sum + (item.enOferta ? 0 : item.lineTotal), 0));
     let couponDiscount = 0;
     let couponId: string | null = null;
     let couponMaxUses: number | null = null;
@@ -220,8 +231,8 @@ export async function POST(req: NextRequest) {
       // Los cupones se aplican sobre el subtotal ya ajustado por escala,
       // evitando que el descuento acumulado supere el valor de los productos.
       couponDiscount = coupon.type === "PERCENT"
-        ? money(grossSubtotal * Number(coupon.value) / 100)
-        : money(Math.min(Number(coupon.value), grossSubtotal));
+        ? money(promoBase * Number(coupon.value) / 100)
+        : money(Math.min(Number(coupon.value), promoBase));
       couponId = coupon.id;
       couponMaxUses = coupon.maxUses;
       couponExpiresAt = coupon.expiresAt;
@@ -249,7 +260,7 @@ export async function POST(req: NextRequest) {
       }
       const referralPct = Number(process.env.REFERIDOS_DESCUENTO_PCT ?? 10);
       if (Number.isFinite(referralPct) && referralPct > 0) {
-        referralDiscount = money(grossSubtotal * Math.min(referralPct, 100) / 100);
+        referralDiscount = money(promoBase * Math.min(referralPct, 100) / 100);
         validatedReferralCode = referrals[0].codigo;
       }
     }
@@ -269,23 +280,30 @@ export async function POST(req: NextRequest) {
           });
           if (previas === 0) {
             firstPurchaseDiscount = pc.type === "PERCENT"
-              ? money(grossSubtotal * pc.value / 100)
-              : money(Math.min(pc.value, grossSubtotal));
+              ? money(promoBase * pc.value / 100)
+              : money(Math.min(pc.value, promoBase));
           }
         }
       }
     }
 
-    const totalDiscount = Math.min(grossSubtotal, money(couponDiscount + referralDiscount + firstPurchaseDiscount));
-    // Distribuir el descuento entre renglones para que la preferencia de pago
-    // coincida exactamente con el total guardado, sin importes negativos.
+    const totalDiscount = Math.min(promoBase, money(couponDiscount + referralDiscount + firstPurchaseDiscount));
+    // Distribuir el descuento SOLO entre los renglones elegibles (sin oferta propia),
+    // proporcional a su peso, para que el total guardado cuadre sin importes negativos.
     let remainingDiscount = totalDiscount;
+    const ultimoElegible = (() => {
+      for (let i = pricedItems.length - 1; i >= 0; i--) if (!pricedItems[i].enOferta) return i;
+      return -1;
+    })();
     const itemsWithPrice = pricedItems.map((item, index) => {
-      const share = index === pricedItems.length - 1
-        ? remainingDiscount
-        : money(totalDiscount * (item.lineTotal / (grossSubtotal || 1)));
-      const discountForLine = Math.min(item.lineTotal, share);
-      remainingDiscount = money(remainingDiscount - discountForLine);
+      let discountForLine = 0;
+      if (!item.enOferta && totalDiscount > 0) {
+        const share = index === ultimoElegible
+          ? remainingDiscount
+          : money(totalDiscount * (item.lineTotal / (promoBase || 1)));
+        discountForLine = Math.min(item.lineTotal, share);
+        remainingDiscount = money(remainingDiscount - discountForLine);
+      }
       const discountedLine = money(item.lineTotal - discountForLine);
       const effectiveUnitPrice = money(discountedLine / item.quantity);
       return { ...item, effectiveUnitPrice, effectiveSubtotal: money(effectiveUnitPrice * item.quantity) };

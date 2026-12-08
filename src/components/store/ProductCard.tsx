@@ -61,6 +61,11 @@ export function ProductCard({ product, canal = "minorista" }: ProductCardProps) 
 
           {/* Badges superiores */}
           <div className="absolute top-2 left-2 flex flex-col gap-1 pointer-events-none">
+            {product.descuentoPct ? (
+              <span className="flex items-center gap-1 bg-rose-600 text-white text-xs font-bold px-2 py-0.5 rounded-full">
+                {Math.round(product.descuentoPct)}% OFF
+              </span>
+            ) : null}
             {product.featured && <Badge variant="success">Destacado</Badge>}
             {isLowStock && (
               <span className="flex items-center gap-1 bg-orange-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
@@ -105,10 +110,15 @@ export function ProductCard({ product, canal = "minorista" }: ProductCardProps) 
 
         <div className="mt-auto pt-2 space-y-1.5">
           <div className="flex items-center justify-between">
-            <p className="text-base font-bold text-emerald-700 sm:text-lg">
-              {product.variants.length > 1 && "Desde "}
-              {minPrice !== null ? formatPrice(minPrice) : "Consultar precio"}
-            </p>
+            <div className="min-w-0">
+              {minPrice !== null && product.descuentoPct && product.channelPriceOriginal ? (
+                <p className="text-xs text-gray-400 line-through leading-none">{formatPrice(product.channelPriceOriginal)}</p>
+              ) : null}
+              <p className="text-base font-bold text-emerald-700 sm:text-lg">
+                {product.variants.length > 1 && "Desde "}
+                {minPrice !== null ? formatPrice(minPrice) : "Consultar precio"}
+              </p>
+            </div>
             <Button
               size="sm"
               onClick={handleAddToCart}

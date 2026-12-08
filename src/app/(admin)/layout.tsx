@@ -156,9 +156,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [rol, setRol] = useState<string | null>(null);
+  const [storeName, setStoreName] = useState("Regionales por Mayor");
 
   useEffect(() => {
     fetch("/api/auth/me").then(r => r.json()).then(d => setRol(d.rol ?? null)).catch(() => {});
+    fetch("/api/store-config").then(r => r.json()).then(d => { if (d?.storeName) setStoreName(d.storeName); }).catch(() => {});
   }, []);
 
   const currentPage = NAV.find(n => n.href === pathname || (n.href !== "/admin" && pathname.startsWith(n.href)));
@@ -170,7 +172,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <div className="p-5 border-b border-slate-100 shrink-0">
           <div className="flex items-center gap-2 font-bold text-gray-900">
             <Store size={20} className="text-emerald-600" />
-            Regionales por Mayor Admin
+            {storeName} Admin
           </div>
         </div>
         <NavLinks pathname={pathname} rol={rol} />
@@ -204,7 +206,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <div className="p-5 border-b flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 font-bold text-gray-900">
             <Store size={20} className="text-emerald-600" />
-            Regionales por Mayor Admin
+            {storeName} Admin
           </div>
           <button onClick={() => setOpen(false)} className="p-1 hover:bg-gray-100 rounded-lg">
             <X size={20} />
@@ -240,7 +242,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </header>
 
-        <header className="hidden md:flex h-[66px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-7 lg:px-9"><div><p className="text-[13px] font-semibold text-slate-900">{currentPage?.label ?? "Panel de administración"}</p><p className="text-[11px] text-slate-400">Regionales por Mayor <span className="px-1 text-slate-300">/</span> Administración</p></div><span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-500">Panel administrativo</span></header>
+        <header className="hidden md:flex h-[66px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-7 lg:px-9"><div><p className="text-[13px] font-semibold text-slate-900">{currentPage?.label ?? "Panel de administración"}</p><p className="text-[11px] text-slate-400">{storeName} <span className="px-1 text-slate-300">/</span> Administración</p></div><span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-500">Panel administrativo</span></header>
         <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>

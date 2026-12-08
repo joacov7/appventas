@@ -16,7 +16,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
         <Navbar initial={cfg} />
       </Suspense>
       <main className="min-h-screen">{children}</main>
-      <Footer />
+      <Footer storeName={cfg?.storeName} />
       <WhatsAppButton />
     </>
   );

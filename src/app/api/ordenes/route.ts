@@ -81,6 +81,10 @@ export async function POST(req: NextRequest) {
       "SELECT config FROM catalog_config WHERE tipo = $1", "storefront_management"
     );
     const storeManagement = storeRows[0]?.config ?? { retail: { enabled: true }, wholesale: { enabled: true } };
+    const cfgRows: any[] = await (prisma as any).$queryRawUnsafe(
+      "SELECT config FROM catalog_config WHERE tipo = $1", "store_config"
+    );
+    const pedidoMinimo = Number(cfgRows[0]?.config?.pedidoMinimo) || 0;
     const channelEnabled = esMayorista ? storeManagement.wholesale?.enabled !== false : storeManagement.retail?.enabled !== false;
     if (!channelEnabled) {
       return NextResponse.json({ error: `La tienda ${esMayorista ? "mayorista" : "minorista"} está temporalmente desactivada.` }, { status: 403 });
@@ -182,6 +186,14 @@ export async function POST(req: NextRequest) {
     });
 
     const grossSubtotal = money(pricedItems.reduce((sum, item) => sum + item.lineTotal, 0));
+    // Pedido mínimo (mayorista): se valida también en el servidor para que no se
+    // pueda saltar aunque el cliente no lo bloquee.
+    if (esMayorista && pedidoMinimo > 0 && grossSubtotal < pedidoMinimo) {
+      return NextResponse.json(
+        { error: `El pedido no alcanza el mínimo de $${pedidoMinimo.toLocaleString("es-AR")}. Agregá más productos.` },
+        { status: 400 }
+      );
+    }
     const baseSubtotal = money(body.items.reduce((sum, item) => {
       const variant = variants.find((v) => v.id === item.variantId)!;
       return sum + priceByVariant.get(variant.id)! * item.quantity;

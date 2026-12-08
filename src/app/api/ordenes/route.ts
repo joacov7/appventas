@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { ensureSchema } from "@/lib/db/schema";
 import { getClienteSesion } from "@/lib/cliente-auth";
+import { loadPrimeraCompra } from "@/lib/primera-compra";
 
 async function getTiersFromDB(): Promise<{ min_qty: number; descuento_pct: number }[]> {
   try {
@@ -241,7 +242,29 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const totalDiscount = Math.min(grossSubtotal, money(couponDiscount + referralDiscount));
+    // Descuento de primera compra (automático, configurable y activable). No se
+    // acumula con cupón ni referido, y solo aplica a clientes sin compras pagadas previas.
+    let firstPurchaseDiscount = 0;
+    if (!esMayorista && !couponId && !validatedReferralCode) {
+      const pc = await loadPrimeraCompra();
+      if (pc.enabled && pc.value > 0 && (!pc.minAmount || baseSubtotal >= pc.minAmount)) {
+        const identifiers: any[] = [];
+        if (session?.user?.id) identifiers.push({ userId: session.user.id });
+        if (emailPedido) identifiers.push({ guestEmail: { equals: emailPedido, mode: "insensitive" } });
+        if (identifiers.length) {
+          const previas = await prisma.order.count({
+            where: { status: { in: ["PROCESSING", "SHIPPED", "DELIVERED"] }, OR: identifiers },
+          });
+          if (previas === 0) {
+            firstPurchaseDiscount = pc.type === "PERCENT"
+              ? money(grossSubtotal * pc.value / 100)
+              : money(Math.min(pc.value, grossSubtotal));
+          }
+        }
+      }
+    }
+
+    const totalDiscount = Math.min(grossSubtotal, money(couponDiscount + referralDiscount + firstPurchaseDiscount));
     // Distribuir el descuento entre renglones para que la preferencia de pago
     // coincida exactamente con el total guardado, sin importes negativos.
     let remainingDiscount = totalDiscount;

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Store } from "lucide-react";
 import { NewsletterForm } from "@/components/store/NewsletterForm";
 
-export function Footer() {
+export function Footer({ storeName = "Regionales por Mayor" }: { storeName?: string }) {
   return (
     <footer className="bg-gray-50 border-t border-gray-100 mt-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -10,7 +10,7 @@ export function Footer() {
           <div>
             <div className="flex items-center gap-2 font-bold text-lg text-gray-900 mb-3">
               <Store size={20} className="text-emerald-600" />
-              Regionales por Mayor
+              {storeName}
             </div>
             <p className="text-sm text-gray-500 leading-relaxed">
               Tu tienda online. Productos de calidad con envío a todo el país.
@@ -34,7 +34,7 @@ export function Footer() {
           </div>
         </div>
         <div className="border-t border-gray-200 mt-8 pt-6 text-center text-xs text-gray-400">
-          © {new Date().getFullYear()} Regionales por Mayor. Todos los derechos reservados.
+          © {new Date().getFullYear()} {storeName}. Todos los derechos reservados.
         </div>
       </div>
     </footer>

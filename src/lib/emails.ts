@@ -1,9 +1,23 @@
 import { Resend } from "resend";
+import { loadStoreConfig } from "@/lib/store-config";
 
 function getResend() {
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new Error("RESEND_API_KEY no configurada");
   return new Resend(key);
+}
+
+// Nombre de la tienda para remitente y pies de email (cacheado 60s para no
+// consultar la config en cada envío).
+let _marcaCache: { v: string; t: number } | null = null;
+async function marcaTienda(): Promise<string> {
+  if (_marcaCache && Date.now() - _marcaCache.t < 60_000) return _marcaCache.v;
+  try {
+    const c = await loadStoreConfig();
+    const v = c.storeName || "Regionales por Mayor";
+    _marcaCache = { v, t: Date.now() };
+    return v;
+  } catch { return "Regionales por Mayor"; }
 }
 
 interface OrderItem {
@@ -51,7 +65,7 @@ function orderItemsHtml(items: OrderItem[]) {
 }
 
 export async function sendOrderConfirmationToCustomer(data: OrderEmailData) {
-  const from = "Regionales por Mayor <onboarding@resend.dev>";
+  const from = `${await marcaTienda()} <onboarding@resend.dev>`;
 
   await getResend().emails.send({
     from,
@@ -112,7 +126,7 @@ export async function sendOrderConfirmationToCustomer(data: OrderEmailData) {
         </div>
 
         <div style="background:#f9fafb;padding:16px;text-align:center;">
-          <p style="color:#9ca3af;font-size:12px;margin:0;">Regionales por Mayor</p>
+          <p style="color:#9ca3af;font-size:12px;margin:0;">${await marcaTienda()}</p>
         </div>
       </div>
     `,
@@ -172,7 +186,7 @@ export async function sendAbandonedCartEmail({
   ` : "";
 
   await getResend().emails.send({
-    from: "Regionales por Mayor <onboarding@resend.dev>",
+    from: `${await marcaTienda()} <onboarding@resend.dev>`,
     to: email,
     subject: asunto,
     html: `
@@ -214,7 +228,7 @@ export async function sendAbandonedCartEmail({
 
           <p style="color:#9ca3af;font-size:12px;text-align:center;margin-top:32px;">
             Si no querés recibir más emails, ignorá este mensaje.<br/>
-            <a href="${appUrl}" style="color:#9ca3af;">Regionales por Mayor</a>
+            <a href="${appUrl}" style="color:#9ca3af;">${await marcaTienda()}</a>
           </p>
         </div>
       </div>
@@ -236,7 +250,7 @@ export async function sendWelcomeEmail({
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://appventas-iota.vercel.app";
 
   await getResend().emails.send({
-    from: "Regionales por Mayor <onboarding@resend.dev>",
+    from: `${await marcaTienda()} <onboarding@resend.dev>`,
     to: email,
     subject: "🎁 ¡Bienvenido/a! Acá va tu cupón de descuento",
     html: `
@@ -261,7 +275,7 @@ export async function sendWelcomeEmail({
           </div>
           <p style="color:#9ca3af;font-size:12px;text-align:center;margin-top:32px;">
             Si no querés recibir más emails, ignorá este mensaje.<br/>
-            <a href="${appUrl}" style="color:#9ca3af;">Regionales por Mayor</a>
+            <a href="${appUrl}" style="color:#9ca3af;">${await marcaTienda()}</a>
           </p>
         </div>
       </div>
@@ -283,7 +297,7 @@ export async function sendReactivationEmail({
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://appventas-iota.vercel.app";
 
   await getResend().emails.send({
-    from: "Regionales por Mayor <onboarding@resend.dev>",
+    from: `${await marcaTienda()} <onboarding@resend.dev>`,
     to: email,
     subject: "💛 ¡Te extrañamos! Un descuento especial para vos",
     html: `
@@ -308,7 +322,7 @@ export async function sendReactivationEmail({
           </div>
           <p style="color:#9ca3af;font-size:12px;text-align:center;margin-top:32px;">
             Si no querés recibir más emails, ignorá este mensaje.<br/>
-            <a href="${appUrl}" style="color:#9ca3af;">Regionales por Mayor</a>
+            <a href="${appUrl}" style="color:#9ca3af;">${await marcaTienda()}</a>
           </p>
         </div>
       </div>
@@ -336,7 +350,7 @@ export async function sendReposicionEmail({
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://appventas-iota.vercel.app";
 
   await getResend().emails.send({
-    from: "Regionales por Mayor <onboarding@resend.dev>",
+    from: `${await marcaTienda()} <onboarding@resend.dev>`,
     to: email,
     subject: `🔄 Es hora de reponer: ${productName}`,
     html: `
@@ -362,7 +376,7 @@ export async function sendReposicionEmail({
           </div>
           <p style="color:#9ca3af;font-size:12px;text-align:center;margin-top:32px;">
             Recibís este email porque suscribiste la reposición automática de este producto.<br/>
-            <a href="${appUrl}" style="color:#9ca3af;">Regionales por Mayor</a>
+            <a href="${appUrl}" style="color:#9ca3af;">${await marcaTienda()}</a>
           </p>
         </div>
       </div>
@@ -382,7 +396,7 @@ export async function sendReferralNotification({
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://appventas-iota.vercel.app";
 
   await getResend().emails.send({
-    from: "Regionales por Mayor <onboarding@resend.dev>",
+    from: `${await marcaTienda()} <onboarding@resend.dev>`,
     to: referrerEmail,
     subject: "🎉 ¡Alguien usó tu link de referido!",
     html: `
@@ -416,7 +430,7 @@ export async function sendNewOrderNotificationToAdmin(data: OrderEmailData) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
 
   await getResend().emails.send({
-    from: "Regionales por Mayor <onboarding@resend.dev>",
+    from: `${await marcaTienda()} <onboarding@resend.dev>`,
     to: adminEmail,
     subject: `🛒 Nueva venta — ${formatPrice(data.total)} — ${data.customerName}`,
     html: `

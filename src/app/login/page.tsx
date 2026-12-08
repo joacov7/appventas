@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Store } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -11,6 +11,11 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [storeName, setStoreName] = useState("Regionales por Mayor");
+
+  useEffect(() => {
+    fetch("/api/store-config").then(r => r.json()).then(d => { if (d?.storeName) setStoreName(d.storeName); }).catch(() => {});
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -42,7 +47,7 @@ export default function LoginPage() {
               <Store size={28} className="text-emerald-600" />
             </div>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">Regionales por Mayor</h1>
+          <h1 className="text-2xl font-bold text-gray-900">{storeName}</h1>
           <p className="text-sm text-gray-500">Panel de administración</p>
         </div>
 

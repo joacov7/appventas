@@ -1,13 +1,17 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
+import { loadStoreConfig } from "@/lib/store-config";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 
-export const metadata: Metadata = {
-  title: "Regionales por Mayor — Venta mayorista",
-  description: "Plataforma de e-commerce con Mercado Pago",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { storeName } = await loadStoreConfig().catch(() => ({ storeName: "Regionales por Mayor" }));
+  return {
+    title: `${storeName} — Venta mayorista`,
+    description: `Tienda online de ${storeName}.`,
+  };
+}
 
 // Escalado correcto en celulares (ancho del dispositivo).
 export const viewport: Viewport = {

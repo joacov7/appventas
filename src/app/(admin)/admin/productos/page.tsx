@@ -34,20 +34,64 @@ async function getProducts(q?: string, foto?: string, estado?: string) {
   }
 }
 
+// Precios por canal (product_pricing) de un conjunto de productos. Devuelve un
+// mapa productId → { minorista, mayorista } con true = tiene precio válido (> 0).
+async function getPreciosCanal(ids: string[]) {
+  const map = new Map<string, { minorista: boolean; mayorista: boolean }>();
+  if (!ids.length) return map;
+  try {
+    const { prisma } = await import("@/lib/prisma");
+    const { ensureSchema } = await import("@/lib/db/schema");
+    await ensureSchema("pricing");
+    const rows = await (prisma as any).$queryRawUnsafe(
+      `SELECT product_id, precio_minorista, precio_mayorista FROM product_pricing WHERE product_id = ANY($1::text[])`,
+      ids
+    ) as Array<{ product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null }>;
+    for (const r of rows) {
+      map.set(r.product_id, {
+        minorista: r.precio_minorista != null && Number(r.precio_minorista) > 0,
+        mayorista: r.precio_mayorista != null && Number(r.precio_mayorista) > 0,
+      });
+    }
+  } catch { /* sin datos de precios */ }
+  return map;
+}
+
 async function getConteos() {
   try {
     const { prisma } = await import("@/lib/prisma");
-    const [sinFoto, ocultos] = await Promise.all([
+    const { ensureSchema } = await import("@/lib/db/schema");
+    await ensureSchema("pricing");
+    const [sinFoto, ocultos, sinPrecioRows] = await Promise.all([
       prisma.product.count({ where: { active: true, imageUrls: { isEmpty: true } } }),
       prisma.product.count({ where: { active: false } }),
+      (prisma as any).$queryRawUnsafe(
+        `SELECT COUNT(*)::int AS n FROM products p
+         WHERE p.active = true
+           AND NOT EXISTS (
+             SELECT 1 FROM product_pricing pp
+              WHERE pp.product_id = p.id
+                AND pp.precio_minorista IS NOT NULL AND pp.precio_minorista > 0
+                AND pp.precio_mayorista IS NOT NULL AND pp.precio_mayorista > 0
+           )`
+      ) as Promise<Array<{ n: number }>>,
     ]);
-    return { sinFoto, ocultos };
-  } catch { return { sinFoto: 0, ocultos: 0 }; }
+    return { sinFoto, ocultos, sinPrecio: Number(sinPrecioRows?.[0]?.n ?? 0) };
+  } catch { return { sinFoto: 0, ocultos: 0, sinPrecio: 0 }; }
 }
 
-export default async function ProductosAdminPage({ searchParams }: { searchParams: Promise<{ q?: string; foto?: string; estado?: string }> }) {
-  const { q, foto, estado } = await searchParams;
-  const [products, { sinFoto, ocultos }] = await Promise.all([getProducts(q, foto, estado), getConteos()]);
+export default async function ProductosAdminPage({ searchParams }: { searchParams: Promise<{ q?: string; foto?: string; estado?: string; precio?: string }> }) {
+  const { q, foto, estado, precio } = await searchParams;
+  const [productsRaw, { sinFoto, ocultos, sinPrecio }] = await Promise.all([getProducts(q, foto, estado), getConteos()]);
+  const precios = await getPreciosCanal(productsRaw.map((p) => p.id));
+  const faltaPrecio = (id: string) => {
+    const p = precios.get(id);
+    return { min: !p?.minorista, may: !p?.mayorista };
+  };
+  // Filtro "sin precio": productos a los que les falta al menos un precio de canal.
+  const products = precio === "sin"
+    ? productsRaw.filter((p) => { const f = faltaPrecio(p.id); return f.min || f.may; })
+    : productsRaw;
 
   return (
     <div>
@@ -79,7 +123,7 @@ export default async function ProductosAdminPage({ searchParams }: { searchParam
             className="w-full text-sm border border-gray-200 rounded-xl pl-9 pr-3 py-2 outline-none focus:ring-2 focus:ring-emerald-400" />
         </div>
         <button type="submit" className="text-sm bg-gray-800 hover:bg-gray-900 text-white font-medium px-4 py-2 rounded-xl">Buscar</button>
-        {(q || foto) && <Link href="/admin/productos" className="text-sm text-gray-400 hover:text-gray-700">Limpiar</Link>}
+        {(q || foto || precio) && <Link href="/admin/productos" className="text-sm text-gray-400 hover:text-gray-700">Limpiar</Link>}
       </form>
 
       {/* Filtros */}
@@ -88,6 +132,7 @@ export default async function ProductosAdminPage({ searchParams }: { searchParam
           const params = new URLSearchParams();
           if (q) params.set("q", q);
           if (foto) params.set("foto", foto);
+          if (precio) params.set("precio", precio);
           if (val) params.set("estado", val);
           const activo = (estado ?? "") === val;
           const qs = params.toString();
@@ -103,6 +148,7 @@ export default async function ProductosAdminPage({ searchParams }: { searchParam
           const params = new URLSearchParams();
           if (q) params.set("q", q);
           if (estado) params.set("estado", estado);
+          if (precio) params.set("precio", precio);
           if (val) params.set("foto", val);
           const activo = (foto ?? "") === val;
           const qs = params.toString();
@@ -113,6 +159,22 @@ export default async function ProductosAdminPage({ searchParams }: { searchParam
             </Link>
           );
         })}
+        <span className="mx-1 h-4 w-px bg-gray-200" />
+        {(() => {
+          const params = new URLSearchParams();
+          if (q) params.set("q", q);
+          if (estado) params.set("estado", estado);
+          if (foto) params.set("foto", foto);
+          const activo = precio === "sin";
+          if (!activo) params.set("precio", "sin");
+          const qs = params.toString();
+          return (
+            <Link href={`/admin/productos${qs ? `?${qs}` : ""}`}
+              className={`text-xs px-3 py-1.5 rounded-full border ${activo ? "bg-rose-600 text-white border-rose-600" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"}`}>
+              Sin precio{sinPrecio > 0 ? ` (${sinPrecio})` : ""}
+            </Link>
+          );
+        })()}
       </div>
 
       {q && <p className="text-xs text-gray-500 mb-2">{products.length} resultado(s) para “{q}”.</p>}
@@ -131,6 +193,7 @@ export default async function ProductosAdminPage({ searchParams }: { searchParam
             {products.map((product) => {
               const totalStock = product.variants.reduce((acc, v) => acc + v.stock, 0);
               const minPrice = Math.min(...product.variants.map((v) => Number(v.price)));
+              const falta = faltaPrecio(product.id);
               return (
                 <tr key={product.id} className={product.active ? "hover:bg-gray-50" : "bg-gray-50/70 hover:bg-gray-100"}>
                   <td className="px-4 py-3">
@@ -161,10 +224,18 @@ export default async function ProductosAdminPage({ searchParams }: { searchParam
                   <td className="px-4 py-3">
                     <Badge variant={totalStock > 0 ? "success" : "danger"}>{totalStock}</Badge>
                   </td>
-                  <td className="px-4 py-3 font-semibold">
-                    {product.variants.length > 0
-                      ? new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 0 }).format(minPrice)
-                      : "—"}
+                  <td className="px-4 py-3">
+                    <span className="font-semibold">
+                      {product.variants.length > 0
+                        ? new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 0 }).format(minPrice)
+                        : "—"}
+                    </span>
+                    {(falta.min || falta.may) && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {falta.min && <span className="text-[10px] font-medium text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-full" title="No se muestra precio en la tienda minorista">Sin precio minorista</span>}
+                        {falta.may && <span className="text-[10px] font-medium text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-full" title="No se muestra precio en el portal mayorista">Sin precio mayorista</span>}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">

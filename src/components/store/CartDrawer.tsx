@@ -291,6 +291,10 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
               <Button size="lg" className="w-full min-h-12">{modoMayorista ? "Hacer pedido" : "Ir al checkout"}</Button>
             </Link>
 
+            <button onClick={onClose} className="w-full min-h-11 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors">
+              Seguir comprando
+            </button>
+
             {/* Compartir carrito por WhatsApp */}
             {process.env.NEXT_PUBLIC_WHATSAPP_NUMBER && (
               <CartWhatsAppButton items={items} total={total} onClose={onClose} />

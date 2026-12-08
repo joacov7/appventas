@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Store, LogOut, Home, ShoppingBag, ClipboardList, MessageCircle } from "lucide-react";
+import { useCartStore } from "@/store/cartStore";
+import { CartDrawer } from "@/components/store/CartDrawer";
 
 type MenuItem = { id: string; label: string; href: string; enabled?: boolean };
 type Design = { storeName?: string; theme?: Record<string, string>; menuItems?: MenuItem[]; logoUrl?: string } | null;
@@ -29,6 +32,8 @@ function MenuIcon({ item }: { item: MenuItem }) {
 
 // Recibe la configuración ya cargada en el servidor: evita mostrar un menú provisorio.
 export function PortalHeader({ design = null }: { design?: Design }) {
+  const [cartOpen, setCartOpen] = useState(false);
+  const totalItems = useCartStore((s) => s.getTotalItems());
   const theme = {
     primary: "#183D32",
     secondary: "#E8E0D2",
@@ -65,20 +70,33 @@ export function PortalHeader({ design = null }: { design?: Design }) {
               </>
             )}
           </Link>
-          <nav aria-label="Navegación principal" className="ml-auto hidden items-center gap-1 md:flex">
-            {items.map((item) => (
-              <Link key={item.id} href={withCanal(item.href)} className="rounded-lg px-3 py-2 text-sm font-medium transition hover:opacity-75" style={{ color: theme.navText }}>
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-          <form action="/api/portal/logout" method="POST" className="ml-auto md:ml-2">
-            <button type="submit" className="flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-medium transition hover:opacity-75 sm:px-3 sm:text-sm" style={{ color: theme.headerText }}>
-              <LogOut size={16} /><span className="hidden sm:inline">Cerrar sesión</span><span className="sm:hidden">Salir</span>
+          <div className="ml-auto flex items-center gap-1">
+            <nav aria-label="Navegación principal" className="hidden items-center gap-1 md:flex">
+              {items.map((item) => (
+                <Link key={item.id} href={withCanal(item.href)} className="rounded-lg px-3 py-2 text-sm font-medium transition hover:opacity-75" style={{ color: theme.navText }}>
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+            <button type="button" onClick={() => setCartOpen(true)} aria-label="Abrir carrito"
+              className="relative flex h-10 w-10 items-center justify-center rounded-lg transition hover:opacity-75" style={{ color: theme.headerText }}>
+              <ShoppingBag size={20} />
+              {totalItems > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none"
+                  style={{ backgroundColor: theme.secondary, color: theme.primary }}>
+                  {totalItems > 9 ? "9+" : totalItems}
+                </span>
+              )}
             </button>
-          </form>
+            <form action="/api/portal/logout" method="POST">
+              <button type="submit" className="flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-medium transition hover:opacity-75 sm:px-3 sm:text-sm" style={{ color: theme.headerText }}>
+                <LogOut size={16} /><span className="hidden sm:inline">Cerrar sesión</span><span className="sm:hidden">Salir</span>
+              </button>
+            </form>
+          </div>
         </div>
       </header>
+      <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />
       <nav aria-label="Navegación móvil" className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur md:hidden" style={{ backgroundColor: theme.primary, color: theme.navText }}>
         <div className="mx-auto grid h-16 max-w-lg" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
           {items.map((item) => (

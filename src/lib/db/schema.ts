@@ -171,8 +171,11 @@ const DDL: Record<Ambito, string[]> = {
       mayorista_manual BOOLEAN DEFAULT FALSE,
       distribuidor_manual BOOLEAN DEFAULT FALSE,
       precios_medios_pago JSONB DEFAULT '{}',
+      descuento_pct DECIMAL(5,2),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )`,
+    // Descuento por producto (oferta con cartelito); bases existentes.
+    `ALTER TABLE product_pricing ADD COLUMN IF NOT EXISTS descuento_pct DECIMAL(5,2)`,
     `CREATE TABLE IF NOT EXISTS price_history (
       id SERIAL PRIMARY KEY,
       product_id TEXT NOT NULL,

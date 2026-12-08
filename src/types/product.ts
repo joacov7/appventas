@@ -18,4 +18,8 @@ export interface ProductPublic {
   featured: boolean;
   category: { id: string; name: string; slug: string } | null;
   variants: ProductVariantPublic[];
+  /** % de descuento propio del producto (oferta). 0 o ausente = sin oferta. */
+  descuentoPct?: number | null;
+  /** Precio de lista del canal antes del descuento (para tachado). */
+  channelPriceOriginal?: number | null;
 }

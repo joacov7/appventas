@@ -23,13 +23,21 @@ export async function GET(req: NextRequest, { params }: Params) {
     });
     if (!product) return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
     const pricingRows = await (prisma as any).$queryRawUnsafe(
-      `SELECT precio_minorista, precio_mayorista FROM product_pricing WHERE product_id = $1`,
+      `SELECT precio_minorista, precio_mayorista, descuento_pct FROM product_pricing WHERE product_id = $1`,
       product.id
     );
     const rawPrice = canal === "mayorista" ? pricingRows[0]?.precio_mayorista : pricingRows[0]?.precio_minorista;
     const parsedPrice = rawPrice == null ? null : Number(rawPrice);
-    const channelPrice = parsedPrice != null && Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null;
-    return NextResponse.json({ ...product, channelPrice });
+    const original = parsedPrice != null && Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null;
+    const { aplicarDescuento, normalizarPct } = await import("@/lib/descuento");
+    const pct = normalizarPct(pricingRows[0]?.descuento_pct);
+    const channelPrice = original != null ? aplicarDescuento(original, pct) : null;
+    return NextResponse.json({
+      ...product,
+      channelPrice,
+      channelPriceOriginal: original != null && pct > 0 ? Math.round(original) : null,
+      descuentoPct: original != null && pct > 0 ? pct : null,
+    });
   } catch {
     return NextResponse.json({ error: "Error al obtener producto" }, { status: 500 });
   }

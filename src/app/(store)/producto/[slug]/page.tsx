@@ -269,6 +269,12 @@ function ProductPageContent() {
             <div className="space-y-1">
               <div className="flex items-baseline gap-3">
                 <p className="text-3xl font-bold text-emerald-700">{displayPrice > 0 ? formatPrice(displayPrice) : "Precio no disponible"}</p>
+                {displayPrice > 0 && product.descuentoPct && product.channelPriceOriginal ? (
+                  <>
+                    <span className="text-lg text-gray-400 line-through">{formatPrice(product.channelPriceOriginal)}</span>
+                    <span className="rounded-full bg-rose-600 px-2 py-0.5 text-sm font-bold text-white">{Math.round(product.descuentoPct)}% OFF</span>
+                  </>
+                ) : null}
               </div>
               {ficha.showCuotas && (
                 <div className="flex items-center gap-3">

@@ -43,8 +43,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         product_id, costo,
         precio_minorista, precio_mayorista, precio_distribuidor,
         minorista_manual, mayorista_manual, distribuidor_manual,
-        precios_medios_pago, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,NOW())
+        precios_medios_pago, descuento_pct, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,NOW())
       ON CONFLICT (product_id) DO UPDATE SET
         costo = $2,
         precio_minorista = $3,
@@ -54,6 +54,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         mayorista_manual = $7,
         distribuidor_manual = $8,
         precios_medios_pago = $9::jsonb,
+        descuento_pct = $10,
         updated_at = NOW()
     `,
       id,
@@ -64,7 +65,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       body.minorista_manual ?? false,
       body.mayorista_manual ?? false,
       body.distribuidor_manual ?? false,
-      JSON.stringify(body.precios_medios_pago ?? {})
+      JSON.stringify(body.precios_medios_pago ?? {}),
+      (() => { const n = Number(body.descuento_pct); return Number.isFinite(n) && n > 0 ? Math.min(n, 90) : null; })()
     );
 
     // Record history for changed fields

@@ -39,15 +39,25 @@ async function getWholesaleHomeData(design: any) {
     const ids = featured.map((p) => p.id);
     const pricingRows = ids.length
       ? await (prisma as any).$queryRawUnsafe(
-          "SELECT product_id, precio_mayorista FROM product_pricing WHERE product_id = ANY($1::text[])",
+          "SELECT product_id, precio_mayorista, descuento_pct FROM product_pricing WHERE product_id = ANY($1::text[])",
           ids
         )
       : [];
-    const prices = new Map((pricingRows as Array<{product_id:string;precio_mayorista:string|number|null}>).map(r => [r.product_id, r.precio_mayorista]));
+    const prices = new Map((pricingRows as Array<{product_id:string;precio_mayorista:string|number|null;descuento_pct:string|number|null}>).map(r => [r.product_id, r]));
+    const { aplicarDescuento, normalizarPct } = await import("@/lib/descuento");
     const products = featured.map(p => {
-      const raw = prices.get(p.id);
-      const price = raw == null ? null : Number(raw);
-      return { ...p, variants: p.variants.map(v => ({ ...v, channelPrice: price != null && Number.isFinite(price) && price > 0 ? price : null })) };
+      const row = prices.get(p.id);
+      const raw = row?.precio_mayorista;
+      const base = raw == null ? null : Number(raw);
+      const original = base != null && Number.isFinite(base) && base > 0 ? base : null;
+      const pct = normalizarPct(row?.descuento_pct);
+      const price = original != null ? aplicarDescuento(original, pct) : null;
+      return {
+        ...p,
+        descuentoPct: original != null && pct > 0 ? pct : null,
+        channelPriceOriginal: original != null && pct > 0 ? Math.round(original) : null,
+        variants: p.variants.map(v => ({ ...v, channelPrice: price })),
+      };
     });
     const categoriesWithImages = await Promise.all(categories.map(async c => {
       let image = c.imageUrl ?? null;

@@ -57,10 +57,15 @@ const DDL: Record<Ambito, string[]> = {
       image_urls JSONB DEFAULT '[]',
       active BOOLEAN DEFAULT TRUE,
       precio_venta DECIMAL(12,2),
+      precio_mayorista DECIMAL(12,2),
       precio_manual BOOLEAN DEFAULT FALSE,
+      product_id TEXT,
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )`,
+    // Columnas agregadas luego (bases existentes).
+    `ALTER TABLE combos ADD COLUMN IF NOT EXISTS precio_mayorista DECIMAL(12,2)`,
+    `ALTER TABLE combos ADD COLUMN IF NOT EXISTS product_id TEXT`,
     `CREATE TABLE IF NOT EXISTS combo_items (
       id SERIAL PRIMARY KEY,
       combo_id TEXT NOT NULL REFERENCES combos(id) ON DELETE CASCADE,

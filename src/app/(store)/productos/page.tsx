@@ -24,7 +24,12 @@ const ORDEN: Record<string, string> = {
 // Prisma no puede hacer directo sobre una relación.
 async function getPageIds(opts: { category?: string; search?: string; sort?: string; page: number; mayorista: boolean }) {
   const { prisma } = await import("@/lib/prisma");
+  const { ensureSchema } = await import("@/lib/db/schema");
+  await ensureSchema("catalogo");
   const where: string[] = [`p.active = true`];
+  // Los combos solo se muestran en el portal mayorista. En minorista se excluyen
+  // sus productos-respaldo.
+  if (!opts.mayorista) where.push(`p.id NOT IN (SELECT product_id FROM combos WHERE product_id IS NOT NULL)`);
   const args: (string)[] = [];
   if (opts.category) { args.push(opts.category); where.push(`c.slug = $${args.length}`); }
   if (opts.search) {

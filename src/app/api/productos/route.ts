@@ -1,6 +1,7 @@
 import { isAdmin } from "@/lib/admin-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { comboProductIds } from "@/lib/combo-product";
 
 import { z } from "zod";
 
@@ -13,10 +14,14 @@ export async function GET(req: NextRequest) {
   const idList = ids ? ids.split(",").map(s => s.trim()).filter(Boolean).slice(0, 100) : null;
 
   try {
+    // Los productos-respaldo de combos no son productos "normales": se excluyen
+    // salvo que se pidan explícitamente por id.
+    const comboIds = idList ? [] : await comboProductIds();
     const products = await prisma.product.findMany({
       where: {
         active: true,
         ...(idList && idList.length ? { id: { in: idList } } : {}),
+        ...(comboIds.length ? { id: { notIn: comboIds } } : {}),
         ...(category && { category: { slug: category } }),
         ...(featured === "true" && { featured: true }),
         ...(search && {

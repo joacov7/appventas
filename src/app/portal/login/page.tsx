@@ -13,7 +13,7 @@ export default function PortalLogin() {
   const [loading, setLoading] = useState(false);
   const [logo, setLogo] = useState<string | null>(null);
   const [storeName, setStoreName] = useState("Regionales por Mayor");
-  const [theme, setTheme] = useState({ primary: "#047857", secondary: "#ecfdf5", background: "#ffffff", text: "#111827" });
+  const [theme, setTheme] = useState({ primary: "#047857", secondary: "#ecfdf5", background: "#ffffff", text: "#111827", cardText: "#111827" });
 
   // Toma colores y logo de la tienda mayorista publicada.
   useEffect(() => {
@@ -38,15 +38,15 @@ export default function PortalLogin() {
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4" style={{ backgroundColor: theme.background, color: theme.text }}>
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 w-full max-w-sm space-y-6">
+      <div className="rounded-2xl border border-black/10 shadow-sm p-8 w-full max-w-sm space-y-6" style={{ backgroundColor: theme.secondary, color: theme.cardText }}>
         <div className="text-center space-y-2">
           <div className="flex justify-center">
             {logo
               ? <img src={logo} alt={storeName} className="h-14 w-auto object-contain" />
-              : <div className="p-3 rounded-2xl" style={{ backgroundColor: theme.secondary }}><Store size={28} style={{ color: theme.primary }} /></div>}
+              : <div className="p-3 rounded-2xl bg-black/5"><Store size={28} style={{ color: theme.primary }} /></div>}
           </div>
-          <h1 className="text-2xl font-bold" style={{ color: theme.text }}>{storeName}</h1>
-          <p className="text-sm text-gray-500">Portal mayorista</p>
+          <h1 className="text-2xl font-bold" style={{ color: theme.cardText }}>{storeName}</h1>
+          <p className="text-sm opacity-70" style={{ color: theme.cardText }}>Portal mayorista</p>
         </div>
         <form onSubmit={submit} className="space-y-4">
           <div>

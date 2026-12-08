@@ -11,7 +11,7 @@ export default function PortalRegistro() {
   const [listo, setListo] = useState(false);
   const [logo, setLogo] = useState<string | null>(null);
   const [storeName, setStoreName] = useState("Regionales por Mayor");
-  const [theme, setTheme] = useState({ primary: "#047857", secondary: "#ecfdf5", background: "#ffffff", text: "#111827" });
+  const [theme, setTheme] = useState({ primary: "#047857", secondary: "#ecfdf5", background: "#ffffff", text: "#111827", cardText: "#111827" });
 
   useEffect(() => {
     fetch("/api/store-config").then(r => r.json()).then(data => {
@@ -36,10 +36,10 @@ export default function PortalRegistro() {
   if (listo) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4" style={{ backgroundColor: theme.background }}>
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 w-full max-w-sm text-center space-y-4">
+        <div className="rounded-2xl border border-black/10 shadow-sm p-8 w-full max-w-sm text-center space-y-4" style={{ backgroundColor: theme.secondary, color: theme.cardText }}>
           <CheckCircle2 size={40} className="mx-auto" style={{ color: theme.primary }} />
-          <h1 className="text-xl font-bold text-gray-900">¡Cuenta creada!</h1>
-          <p className="text-sm text-gray-500">Tu cuenta quedó <b>pendiente de aprobación</b>. Te avisamos cuando esté lista para que puedas ingresar.</p>
+          <h1 className="text-xl font-bold" style={{ color: theme.cardText }}>¡Cuenta creada!</h1>
+          <p className="text-sm opacity-70" style={{ color: theme.cardText }}>Tu cuenta quedó <b>pendiente de aprobación</b>. Te avisamos cuando esté lista para que puedas ingresar.</p>
           <Link href="/portal/login" className="inline-block font-medium hover:underline" style={{ color: theme.primary }}>Volver al inicio</Link>
         </div>
       </div>
@@ -48,15 +48,15 @@ export default function PortalRegistro() {
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-8" style={{ backgroundColor: theme.background }}>
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 w-full max-w-sm space-y-6">
+      <div className="rounded-2xl border border-black/10 shadow-sm p-8 w-full max-w-sm space-y-6" style={{ backgroundColor: theme.secondary, color: theme.cardText }}>
         <div className="text-center space-y-2">
           <div className="flex justify-center">
             {logo
               ? <img src={logo} alt={storeName} className="h-14 w-auto object-contain" />
-              : <div className="p-3 rounded-2xl" style={{ backgroundColor: theme.secondary }}><Store size={28} style={{ color: theme.primary }} /></div>}
+              : <div className="p-3 rounded-2xl bg-black/5"><Store size={28} style={{ color: theme.primary }} /></div>}
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">Crear cuenta mayorista</h1>
-          <p className="text-sm text-gray-500">{storeName} · comprar por mayor</p>
+          <h1 className="text-2xl font-bold" style={{ color: theme.cardText }}>Crear cuenta mayorista</h1>
+          <p className="text-sm opacity-70" style={{ color: theme.cardText }}>{storeName} · comprar por mayor</p>
         </div>
         <form onSubmit={submit} className="space-y-3">
           {([["empresa", "Empresa / comercio"], ["nombre", "Tu nombre"], ["telefono", "Teléfono"], ["email", "Email"], ["password", "Contraseña (mín. 6)"]] as [keyof typeof f, string][]).map(([k, label]) => (

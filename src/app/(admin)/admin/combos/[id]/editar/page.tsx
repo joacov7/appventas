@@ -17,6 +17,7 @@ export default function EditarComboPage() {
           ...d,
           image_urls: d.image_urls ?? [],
           precio_venta: d.precio_venta != null ? Number(d.precio_venta) : null,
+          precio_mayorista: d.precio_mayorista != null ? Number(d.precio_mayorista) : null,
           items: (d.items ?? []).map((i: any) => ({
             product_id: i.product_id,
             variant_id: i.variant_id ?? "",

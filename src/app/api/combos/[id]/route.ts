@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isAdmin } from "@/lib/admin-auth";
+import { syncComboProduct, deleteComboProduct } from "@/lib/combo-product";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,14 +36,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!(await isAdmin())) return NextResponse.json({ error: "Sin autorización" }, { status: 401 });
   const { id } = await params;
   const body = await req.json();
-  const { name, slug, description, image_urls, active, precio_venta, precio_manual, items } = body;
+  const { name, slug, description, image_urls, active, precio_venta, precio_mayorista, precio_manual, items } = body;
   try {
     await (prisma as any).$executeRawUnsafe(`
       UPDATE combos SET
         name = $1, slug = $2, description = $3, image_urls = $4::jsonb,
-        active = $5, precio_venta = $6, precio_manual = $7, updated_at = NOW()
-      WHERE id = $8
-    `, name, slug, description ?? null, JSON.stringify(image_urls ?? []), active ?? true, precio_venta ?? null, precio_manual ?? false, id);
+        active = $5, precio_venta = $6, precio_mayorista = $7, precio_manual = $8, updated_at = NOW()
+      WHERE id = $9
+    `, name, slug, description ?? null, JSON.stringify(image_urls ?? []), active ?? true, precio_venta ?? null, precio_mayorista ?? null, precio_manual ?? false, id);
 
     // Replace items
     await (prisma as any).$executeRawUnsafe(`DELETE FROM combo_items WHERE combo_id = $1`, id);
@@ -55,6 +56,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       }
     }
 
+    // Sincroniza el producto-respaldo (nombre, imágenes, precios por canal, estado).
+    await syncComboProduct({ id, name, slug, description, image_urls, active, precio_venta, precio_mayorista });
+
     return NextResponse.json({ ok: true });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message }, { status: 500 });
@@ -65,6 +69,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (!(await isAdmin())) return NextResponse.json({ error: "Sin autorización" }, { status: 401 });
   const { id } = await params;
   try {
+    // Primero el producto-respaldo (y su precio), después el combo.
+    await deleteComboProduct(id);
     await (prisma as any).$executeRawUnsafe(`DELETE FROM combos WHERE id = $1`, id);
     return NextResponse.json({ ok: true });
   } catch (e: any) {

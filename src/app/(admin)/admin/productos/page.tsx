@@ -6,13 +6,16 @@ import { Badge } from "@/components/ui/Badge";
 import { DeleteButton } from "./DeleteButton";
 import { ToggleVisible, ToggleFeatured } from "./ToggleVisible";
 import { HerramientasCatalogo } from "./HerramientasCatalogo";
+import { comboProductIds } from "@/lib/combo-product";
 
 async function getProducts(q?: string, foto?: string, estado?: string) {
   try {
     const { prisma } = await import("@/lib/prisma");
     const termino = q?.trim();
+    const comboIds = await comboProductIds();
     return await prisma.product.findMany({
       where: {
+        ...(comboIds.length ? { id: { notIn: comboIds } } : {}),
         ...(estado === "visible" ? { active: true } : estado === "oculto" ? { active: false } : {}),
         ...(foto === "sin" ? { imageUrls: { isEmpty: true } } : foto === "con" ? { imageUrls: { isEmpty: false } } : {}),
         ...(termino ? {
@@ -62,12 +65,16 @@ async function getConteos() {
     const { prisma } = await import("@/lib/prisma");
     const { ensureSchema } = await import("@/lib/db/schema");
     await ensureSchema("pricing");
+    await ensureSchema("catalogo");
+    const comboIds = await comboProductIds();
+    const excl = comboIds.length ? { id: { notIn: comboIds } } : {};
     const [sinFoto, ocultos, sinPrecioRows] = await Promise.all([
-      prisma.product.count({ where: { active: true, imageUrls: { isEmpty: true } } }),
-      prisma.product.count({ where: { active: false } }),
+      prisma.product.count({ where: { active: true, imageUrls: { isEmpty: true }, ...excl } }),
+      prisma.product.count({ where: { active: false, ...excl } }),
       (prisma as any).$queryRawUnsafe(
         `SELECT COUNT(*)::int AS n FROM products p
          WHERE p.active = true
+           AND p.id NOT IN (SELECT product_id FROM combos WHERE product_id IS NOT NULL)
            AND NOT EXISTS (
              SELECT 1 FROM product_pricing pp
               WHERE pp.product_id = p.id

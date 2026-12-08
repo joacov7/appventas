@@ -53,6 +53,7 @@ interface Props {
     image_urls: string[];
     active: boolean;
     precio_venta: number | null;
+    precio_mayorista?: number | null;
     precio_manual: boolean;
     items: ComboItem[];
   };
@@ -71,6 +72,9 @@ export function ComboForm({ initialData }: Props) {
   const [precioManual, setPrecioManual] = useState(initialData?.precio_manual ?? false);
   const [precioVentaInput, setPrecioVentaInput] = useState(
     initialData?.precio_venta != null ? String(Math.round(Number(initialData.precio_venta))) : ""
+  );
+  const [precioMayoristaInput, setPrecioMayoristaInput] = useState(
+    initialData?.precio_mayorista != null ? String(Math.round(Number(initialData.precio_mayorista))) : ""
   );
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -174,6 +178,7 @@ export function ComboForm({ initialData }: Props) {
     const body = {
       name, slug, description, image_urls: imageUrls, active,
       precio_venta: precioFinal,
+      precio_mayorista: parseFloat(precioMayoristaInput) || null,
       precio_manual: precioManual,
       items,
     };
@@ -237,6 +242,27 @@ export function ComboForm({ initialData }: Props) {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Imágenes</label>
             <MediaUpload urls={imageUrls} onChange={setImageUrls} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Precio mayorista del combo (ARS)</label>
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
+                <input
+                  type="number" min="0" value={precioMayoristaInput}
+                  onChange={e => setPrecioMayoristaInput(e.target.value)}
+                  placeholder="0"
+                  className="w-full border border-gray-200 rounded-xl pl-7 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                />
+              </div>
+              {getSuggested("mayorista") != null && (
+                <button type="button" onClick={() => setPrecioMayoristaInput(String(Math.round(getSuggested("mayorista")!)))}
+                  className="text-xs bg-emerald-50 text-emerald-700 hover:bg-emerald-100 px-3 py-2 rounded-lg whitespace-nowrap">
+                  Usar sugerido {fmt(getSuggested("mayorista"))}
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-gray-400 mt-1">Es el precio que se muestra en el portal mayorista. Si queda vacío, el combo aparece como “Consultar precio”.</p>
           </div>
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} className="rounded" />

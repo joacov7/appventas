@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isAdmin } from "@/lib/admin-auth";
 import { ensureSchema } from "@/lib/db/schema";
+import { syncComboProduct } from "@/lib/combo-product";
 
 async function ensureTables() {
   await ensureSchema("catalogo");
@@ -38,14 +39,14 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   if (!(await isAdmin())) return NextResponse.json({ error: "Sin autorización" }, { status: 401 });
   const body = await req.json();
-  const { name, slug, description, image_urls, active, precio_venta, precio_manual, items } = body;
+  const { name, slug, description, image_urls, active, precio_venta, precio_mayorista, precio_manual, items } = body;
   try {
     await ensureTables();
     const rows: any[] = await (prisma as any).$queryRawUnsafe(`
-      INSERT INTO combos (name, slug, description, image_urls, active, precio_venta, precio_manual)
-      VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)
+      INSERT INTO combos (name, slug, description, image_urls, active, precio_venta, precio_mayorista, precio_manual)
+      VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8)
       RETURNING id
-    `, name, slug, description ?? null, JSON.stringify(image_urls ?? []), active ?? true, precio_venta ?? null, precio_manual ?? false);
+    `, name, slug, description ?? null, JSON.stringify(image_urls ?? []), active ?? true, precio_venta ?? null, precio_mayorista ?? null, precio_manual ?? false);
     const id = rows[0].id;
 
     if (items?.length) {
@@ -56,6 +57,9 @@ export async function POST(req: NextRequest) {
         `, id, item.product_id, item.variant_id ?? null, item.quantity ?? 1);
       }
     }
+
+    // Producto-respaldo para vender el combo en el portal mayorista.
+    await syncComboProduct({ id, name, slug, description, image_urls, active, precio_venta, precio_mayorista });
 
     return NextResponse.json({ id });
   } catch (e: any) {

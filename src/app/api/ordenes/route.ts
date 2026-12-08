@@ -343,7 +343,7 @@ export async function POST(req: NextRequest) {
           created.id,
           validatedReferralCode,
           emailPedido,
-          grossSubtotal > 0 ? money((referralDiscount / grossSubtotal) * 100) : 0
+          promoBase > 0 ? money((referralDiscount / promoBase) * 100) : 0
         );
       }
 

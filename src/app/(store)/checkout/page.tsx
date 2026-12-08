@@ -363,6 +363,11 @@ function CheckoutContent() {
             disabled={modoMayorista && pedidoMinimo > 0 && subtotal < pedidoMinimo}>
             {modoMayorista ? "Enviar pedido" : "Pagar con Mercado Pago"}
           </Button>
+
+          <button type="button" onClick={() => router.push(modoMayorista ? "/productos?canal=mayorista" : "/productos")}
+            className="w-full min-h-11 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors">
+            ← Volver a la tienda
+          </button>
         </form>
 
         {/* Resumen */}

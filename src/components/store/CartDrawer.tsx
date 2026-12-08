@@ -26,7 +26,7 @@ interface CouponResult {
 
 export function CartDrawer({ open, onClose }: CartDrawerProps) {
   const { items, removeItem, updateQuantity, getTotalPrice, getTotalItems } = useCartStore();
-  const { modoMayorista } = useStoreFlags();
+  const { modoMayorista, pedidoMinimo } = useStoreFlags();
 
   const [couponCode, setCouponCode] = useState("");
   const [coupon, setCoupon] = useState<CouponResult | null>(null);
@@ -287,9 +287,18 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
               </div>
             )}
 
-            <Link href={`/checkout${coupon ? `?cupon=${coupon.code}` : ""}`} onClick={onClose} className="block">
-              <Button size="lg" className="w-full min-h-12">{modoMayorista ? "Hacer pedido" : "Ir al checkout"}</Button>
-            </Link>
+            {modoMayorista && pedidoMinimo > 0 && subtotal < pedidoMinimo ? (
+              <>
+                <div className="bg-amber-50 border border-amber-200 text-amber-700 rounded-xl px-3 py-2 text-xs">
+                  Pedido mínimo: <b>{formatPrice(pedidoMinimo)}</b>. Te faltan {formatPrice(pedidoMinimo - subtotal)} para poder hacer el pedido.
+                </div>
+                <Button size="lg" disabled className="w-full min-h-12">Hacer pedido</Button>
+              </>
+            ) : (
+              <Link href={`/checkout${coupon ? `?cupon=${coupon.code}` : ""}`} onClick={onClose} className="block">
+                <Button size="lg" className="w-full min-h-12">{modoMayorista ? "Hacer pedido" : "Ir al checkout"}</Button>
+              </Link>
+            )}
 
             <button onClick={onClose} className="w-full min-h-11 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors">
               Seguir comprando

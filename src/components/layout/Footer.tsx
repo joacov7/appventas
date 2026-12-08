@@ -29,7 +29,7 @@ export function Footer({ storeName = "Regionales por Mayor" }: { storeName?: str
           <div>
             <h4 className="font-semibold text-sm text-gray-900 mb-3">Ayuda</h4>
             <ul className="space-y-2 text-sm text-gray-500">
-              <li><Link href="/checkout/exito" className="hover:text-gray-900">Seguimiento de pedido</Link></li>
+              <li><Link href="/portal/pedidos" className="hover:text-gray-900">Seguimiento de pedido</Link></li>
             </ul>
           </div>
         </div>

@@ -127,12 +127,14 @@ function linkCon(sp: Record<string, string | undefined>, cambios: Record<string,
 export default async function ProductosPage({ searchParams }: Props) {
   const sp = await searchParams;
   const { category, search, sort } = sp;
-  // Canal: parámetro explícito; si no hay, un cliente mayorista logueado ve mayorista.
+  const storeConfig = await loadStoreConfig();
+  // Canal: si la tienda es mayorista por configuración global, todo es mayorista.
+  // Si no, el parámetro explícito; y si tampoco, un cliente mayorista logueado ve mayorista.
   const canal: "mayorista" | "minorista" =
-    sp.canal === "mayorista" ? "mayorista"
+    storeConfig.modoMayorista === true ? "mayorista"
+    : sp.canal === "mayorista" ? "mayorista"
     : sp.canal === "minorista" ? "minorista"
     : (await getClienteSesion().catch(() => null)) ? "mayorista" : "minorista";
-  const storeConfig = await loadStoreConfig();
   const management = storeConfig.storefrontManagement;
   if (canal === "mayorista") {
     const ses = await getClienteSesion();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Users, Check, Trash2 } from "lucide-react";
+import { Users, Check, Trash2, KeyRound } from "lucide-react";
 
 interface Cliente {
   id: number; email: string; nombre: string | null; empresa: string | null; telefono: string | null;
@@ -32,6 +32,16 @@ export default function ClientesMayoristasPage() {
     if (!confirm(`Eliminar la cuenta de ${email}?`)) return;
     const r = await fetch("/api/clientes", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
     if (r.ok) cargar();
+  }
+  async function blanquearClave(c: Cliente) {
+    const nueva = prompt(`Nueva contraseña para ${c.email} (mínimo 6 caracteres). Después pasásela al cliente.`);
+    if (nueva == null) return; // canceló
+    if (nueva.trim().length < 6) { setMsg("La contraseña debe tener al menos 6 caracteres."); return; }
+    const r = await fetch("/api/clientes", {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id, password: nueva.trim() }),
+    });
+    if (r.ok) setMsg(`✅ Clave actualizada para ${c.email}. Pasale la nueva contraseña al cliente.`);
+    else setMsg("No se pudo actualizar la clave.");
   }
 
   const pendientes = clientes.filter(c => !c.aprobado);
@@ -81,6 +91,10 @@ export default function ClientesMayoristasPage() {
                       <input type="checkbox" checked={c.activo} onChange={e => actualizar(c.id, { activo: e.target.checked })} className="accent-emerald-600" />
                       Activo
                     </label>
+                    <button onClick={() => blanquearClave(c)} title="Blanquear clave"
+                      className="flex items-center gap-1.5 border border-gray-200 text-gray-600 hover:bg-gray-50 text-xs font-medium px-2.5 py-1.5 rounded-xl">
+                      <KeyRound size={14} /> Blanquear clave
+                    </button>
                     <button onClick={() => eliminar(c.id, c.email)} className="text-gray-400 hover:text-red-500"><Trash2 size={15} /></button>
                   </div>
                 ))}

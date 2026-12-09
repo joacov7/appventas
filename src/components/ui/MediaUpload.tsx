@@ -65,9 +65,10 @@ export function MediaUpload({ urls, onChange }: MediaUploadProps) {
               <button
                 type="button"
                 onClick={() => remove(url)}
-                className="absolute top-1 right-1 bg-white/90 rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                aria-label="Eliminar"
+                className="absolute top-1 right-1 flex h-7 w-7 items-center justify-center rounded-full bg-white text-rose-600 shadow ring-1 ring-black/10 transition hover:bg-rose-50"
               >
-                <X size={12} className="text-gray-700" />
+                <X size={15} />
               </button>
             </div>
           ))}

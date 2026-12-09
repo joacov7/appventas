@@ -58,11 +58,14 @@ function CheckoutContent() {
   const [refDiscount, setRefDiscount] = useState(0);
   const [validatedRefCode, setValidatedRefCode] = useState<string | null>(null);
 
-  const { pedidoMinimo } = useStoreFlags();
+  const { pedidoMinimo, modoMayorista: tiendaMayorista } = useStoreFlags();
   const canales = Array.from(new Set(items.map((item) => item.canal ?? "minorista")));
-  const canal = canales[0] ?? "minorista";
-  const modoMayorista = canal === "mayorista";
-  const carritoMezclado = canales.length > 1;
+  // La tienda puede ser mayorista por configuración global (toda la tienda es
+  // mayorista) o por el canal de los ítems (tienda dual). En cualquiera de los
+  // dos casos es un PEDIDO (sin pago/envío online).
+  const canal: "mayorista" | "minorista" = tiendaMayorista ? "mayorista" : (canales[0] ?? "minorista");
+  const modoMayorista = tiendaMayorista || canal === "mayorista";
+  const carritoMezclado = !tiendaMayorista && canales.length > 1;
   const tiersRaw = useTiers();
   const tiers = modoMayorista ? [] : tiersRaw; // sin descuentos por monto en mayorista
   const subtotal = getTotalPrice();

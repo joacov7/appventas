@@ -33,8 +33,14 @@ function ProductPageContent() {
   // Respaldo por sesión: si no vino el canal en la URL pero hay sesión mayorista
   // activa, mostramos la ficha en mayorista (precios/diseño del canal correcto).
   useEffect(() => {
-    if (canalParam) { setCanal(canalParam === "mayorista" ? "mayorista" : "minorista"); return; }
-    fetch("/api/portal/me").then(r => r.json()).then(d => { if (d?.email) setCanal("mayorista"); }).catch(() => {});
+    // Si la tienda es mayorista por configuración global, siempre mayorista.
+    fetch("/api/store-config").then(r => r.json()).then(d => {
+      if (d?.modoMayorista === true) { setCanal("mayorista"); return; }
+      if (canalParam) { setCanal(canalParam === "mayorista" ? "mayorista" : "minorista"); return; }
+      fetch("/api/portal/me").then(r => r.json()).then(m => { if (m?.email) setCanal("mayorista"); }).catch(() => {});
+    }).catch(() => {
+      if (canalParam) setCanal(canalParam === "mayorista" ? "mayorista" : "minorista");
+    });
   }, [canalParam]);
 
   const [product, setProduct] = useState<ProductPublic | null>(null);

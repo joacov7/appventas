@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Store, LogOut, Home, ShoppingBag, ClipboardList, MessageCircle } from "lucide-react";
 import { useCartStore } from "@/store/cartStore";
@@ -31,9 +31,24 @@ function MenuIcon({ item }: { item: MenuItem }) {
 }
 
 // Recibe la configuración ya cargada en el servidor: evita mostrar un menú provisorio.
-export function PortalHeader({ design = null }: { design?: Design }) {
+export function PortalHeader({ design: designProp = null }: { design?: Design }) {
   const [cartOpen, setCartOpen] = useState(false);
   const totalItems = useCartStore((s) => s.getTotalItems());
+  // Si la página no pasó el diseño (ej. "Mis pedidos"), lo cargamos para mostrar
+  // el nombre/logo/colores correctos de la tienda mayorista (no el genérico).
+  const [design, setDesign] = useState<Design>(designProp);
+  useEffect(() => {
+    if (designProp) return;
+    fetch("/api/store-config").then(r => r.json()).then(data => {
+      const w = data?.storefrontWholesale ?? {};
+      setDesign({
+        storeName: data?.storeName,
+        logoUrl: w.logoUrl ?? data?.logoUrl ?? undefined,
+        theme: w.theme,
+        menuItems: w.menuItems,
+      });
+    }).catch(() => {});
+  }, [designProp]);
   const theme = {
     primary: "#183D32",
     secondary: "#E8E0D2",

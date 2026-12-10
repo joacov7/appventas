@@ -109,7 +109,7 @@ function CoverPage({ cfg, tipo }: { cfg: CatalogConfig; tipo: "ar" | "usa" }) {
         {cfg.slogan && <p className="mt-3 text-lg text-white/80">{cfg.slogan}</p>}
         {cfg.tipoPrecio === "mayorista" && (
           <div className="mt-4 inline-flex items-center gap-2 bg-white/20 border border-white/30 text-white px-4 py-1.5 rounded-full text-sm font-semibold">
-            📦 Catálogo Mayorista{cfg.mostrarBadgeDescuento ? ` · ${cfg.descuentoMayorista}% OFF` : ""}
+            📦 Catálogo Mayorista
           </div>
         )}
         {tipo === "usa" && (
@@ -133,7 +133,6 @@ function ProductCard({ p, cfg, tipo }: { p: Product; cfg: CatalogConfig; tipo: "
   const precioMayoristaCalc = p.precioMayorista != null ? p.precioMayorista : (p.precio ? p.precio * (1 - cfg.descuentoMayorista / 100) : null);
   const precioMayorista = precioCustom ?? precioMayoristaCalc;
   const precioMostrar = esMayorista ? precioMayorista : p.precio;
-  const tieneCustom = precioCustom != null;
 
   return (
     <div className="border border-gray-100 rounded-2xl overflow-hidden bg-white shadow-sm flex flex-col">
@@ -145,12 +144,10 @@ function ProductCard({ p, cfg, tipo }: { p: Product; cfg: CatalogConfig; tipo: "
             <Package size={40} strokeWidth={1} />
           </div>
         )}
-        {esMayorista && p.precio && precioMayorista && cfg.mostrarBadgeDescuento && (
+        {esMayorista && p.precio && precioMayorista && precioMayorista < p.precio && cfg.mostrarBadgeDescuento && (
           <div className="absolute top-2 left-2">
             <span className="text-xs font-bold px-2 py-0.5 rounded-full text-white" style={{ background: cfg.colorSecundario }}>
-              {tieneCustom
-                ? `-${Math.round((1 - precioMayorista / p.precio) * 100)}%`
-                : `${cfg.descuentoMayorista}% OFF`}
+              {`-${Math.round((1 - precioMayorista / p.precio) * 100)}%`}
             </span>
           </div>
         )}
@@ -502,14 +499,14 @@ function ConfigPanel({ cfg, onChange, products }: { cfg: CatalogConfig; onChange
           {cfg.tipoPrecio === "mayorista" && (
             <>
               <div>
-                <label className="text-xs font-medium text-gray-600 block mb-1">Descuento global: <span className="text-emerald-600 font-bold">{cfg.descuentoMayorista}%</span></label>
+                <label className="text-xs font-medium text-gray-600 block mb-1">Descuento de respaldo: <span className="text-emerald-600 font-bold">{cfg.descuentoMayorista}%</span></label>
                 <input type="range" min={1} max={70} value={cfg.descuentoMayorista}
                   onChange={e => set("descuentoMayorista", Number(e.target.value))}
                   className="w-full accent-emerald-600" />
                 <div className="flex justify-between text-xs text-gray-400 mt-0.5">
                   <span>1%</span><span>70%</span>
                 </div>
-                <p className="text-xs text-gray-400 mt-1">Se aplica a los productos sin precio manual.</p>
+                <p className="text-xs text-gray-400 mt-1">El catálogo usa el <b>precio mayorista real</b> de cada producto. Este % solo se aplica como respaldo a los productos que todavía no tienen precio mayorista cargado (ni precio manual).</p>
               </div>
               <div>
                 <label className="text-xs font-medium text-gray-600 block mb-1">Etiqueta de precio</label>
@@ -546,13 +543,14 @@ function ConfigPanel({ cfg, onChange, products }: { cfg: CatalogConfig; onChange
                       const p = products.find(x => x.id === id);
                       if (!p) return null;
                       const customVal = cfg.preciosCustom?.[id];
-                      const globalCalc = p.precio ? p.precio * (1 - cfg.descuentoMayorista / 100) : null;
+                      // Referencia: el precio mayorista REAL; si no hay, el cálculo por % global.
+                      const globalCalc = p.precioMayorista != null ? p.precioMayorista : (p.precio ? p.precio * (1 - cfg.descuentoMayorista / 100) : null);
                       return (
                         <div key={id} className="flex items-center gap-2">
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-medium text-gray-700 truncate">{p.nombre}</p>
                             {globalCalc && !customVal && (
-                              <p className="text-xs text-gray-400">Global: {fmt(globalCalc, cfg.moneda)}</p>
+                              <p className="text-xs text-gray-400">Mayorista: {fmt(globalCalc, cfg.moneda)}</p>
                             )}
                           </div>
                           <div className="relative shrink-0">

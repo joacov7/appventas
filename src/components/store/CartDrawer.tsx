@@ -26,7 +26,7 @@ interface CouponResult {
 
 export function CartDrawer({ open, onClose }: CartDrawerProps) {
   const { items, removeItem, updateQuantity, getTotalPrice, getTotalItems } = useCartStore();
-  const { modoMayorista, pedidoMinimo } = useStoreFlags();
+  const { modoMayorista, pedidoMinimo, pedidoMinimoCantidad } = useStoreFlags();
 
   const [couponCode, setCouponCode] = useState("");
   const [coupon, setCoupon] = useState<CouponResult | null>(null);
@@ -287,10 +287,15 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
               </div>
             )}
 
-            {modoMayorista && pedidoMinimo > 0 && subtotal < pedidoMinimo ? (
+            {modoMayorista && ((pedidoMinimo > 0 && subtotal < pedidoMinimo) || (pedidoMinimoCantidad > 0 && cartQty < pedidoMinimoCantidad)) ? (
               <>
-                <div className="bg-amber-50 border border-amber-200 text-amber-700 rounded-xl px-3 py-2 text-xs">
-                  Pedido mínimo: <b>{formatPrice(pedidoMinimo)}</b>. Te faltan {formatPrice(pedidoMinimo - subtotal)} para poder hacer el pedido.
+                <div className="bg-amber-50 border border-amber-200 text-amber-700 rounded-xl px-3 py-2 text-xs space-y-0.5">
+                  {pedidoMinimo > 0 && subtotal < pedidoMinimo && (
+                    <p>Pedido mínimo: <b>{formatPrice(pedidoMinimo)}</b>. Te faltan {formatPrice(pedidoMinimo - subtotal)}.</p>
+                  )}
+                  {pedidoMinimoCantidad > 0 && cartQty < pedidoMinimoCantidad && (
+                    <p>Pedido mínimo: <b>{pedidoMinimoCantidad} unidades</b>. Te faltan {pedidoMinimoCantidad - cartQty}.</p>
+                  )}
                 </div>
                 <Button size="lg" disabled className="w-full min-h-12">Hacer pedido</Button>
               </>

@@ -37,6 +37,25 @@ export async function GET(req: NextRequest) {
       },
       orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
     });
+    // Solo para el admin: adjuntar precios por canal reales (para el módulo de
+    // catálogos, que debe coincidir con la tienda). En respuestas públicas no se exponen.
+    if (await isAdmin().catch(() => false)) {
+      const ids = products.map((p) => p.id);
+      if (ids.length) {
+        const { ensureSchema } = await import("@/lib/db/schema");
+        await ensureSchema("pricing");
+        const rows = await (prisma as any).$queryRawUnsafe(
+          `SELECT product_id, precio_minorista, precio_mayorista FROM product_pricing WHERE product_id = ANY($1::text[])`, ids
+        ) as Array<{ product_id: string; precio_minorista: string | number | null; precio_mayorista: string | number | null }>;
+        const byId = new Map(rows.map((r) => [r.product_id, r]));
+        const conPrecios = products.map((p) => {
+          const r = byId.get(p.id);
+          const num = (v: any) => (v == null ? null : Number(v));
+          return { ...p, precio_minorista: num(r?.precio_minorista), precio_mayorista: num(r?.precio_mayorista) };
+        });
+        return NextResponse.json(conPrecios);
+      }
+    }
     return NextResponse.json(products);
   } catch {
     return NextResponse.json([]);

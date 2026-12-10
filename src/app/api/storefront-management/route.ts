@@ -14,7 +14,7 @@ async function readConfig() {
   const saved = rows[0]?.config ?? {};
   return {
     retail: { enabled: saved.retail?.enabled !== false },
-    wholesale: { enabled: saved.wholesale?.enabled !== false },
+    wholesale: { enabled: saved.wholesale?.enabled !== false, loginRequired: saved.wholesale?.loginRequired !== false },
     primary: saved.primary === "mayorista" ? "mayorista" as const : "minorista" as const,
   };
 }
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
     await ensureSchema("config");
     const config = {
       retail: { enabled: body.retail.enabled },
-      wholesale: { enabled: body.wholesale.enabled },
+      wholesale: { enabled: body.wholesale.enabled, loginRequired: body.wholesale.loginRequired !== false },
       primary: body.primary,
     };
     await (prisma as any).$executeRawUnsafe(

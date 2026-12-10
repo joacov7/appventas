@@ -6,13 +6,13 @@ import { ExternalLink, Save, Store, ShoppingBag } from "lucide-react";
 
 type Config = {
   retail: { enabled: boolean };
-  wholesale: { enabled: boolean };
+  wholesale: { enabled: boolean; loginRequired: boolean };
   primary: "minorista" | "mayorista";
 };
 
 const DEFAULT: Config = {
   retail: { enabled: true },
-  wholesale: { enabled: true },
+  wholesale: { enabled: true, loginRequired: true },
   primary: "minorista",
 };
 
@@ -35,7 +35,7 @@ export default function TiendasPage() {
 
   function toggle(channel: "retail" | "wholesale", enabled: boolean) {
     setConfig(current => {
-      const next: Config = { ...current, [channel]: { enabled } };
+      const next: Config = { ...current, [channel]: { ...current[channel], enabled } };
       if (!enabled && current.primary === (channel === "retail" ? "minorista" : "mayorista")) {
         next.primary = channel === "retail" ? "mayorista" : "minorista";
       }
@@ -101,6 +101,13 @@ export default function TiendasPage() {
           <button onClick={() => setConfig(c => ({ ...c, primary: "mayorista" }))} disabled={!config.wholesale.enabled} className={"mt-3 w-full rounded-xl border px-3 py-2.5 text-sm font-semibold " + (config.primary === "mayorista" ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-slate-200 text-slate-600 disabled:opacity-40")}>
             {config.primary === "mayorista" ? "Tienda principal" : "Establecer como principal"}
           </button>
+          <label className="mt-3 flex items-start justify-between gap-3 rounded-xl bg-slate-50 p-3">
+            <span>
+              <span className="block text-sm font-medium text-slate-700">Requerir inicio de sesión</span>
+              <span className="mt-0.5 block text-xs text-slate-500">Si lo desactivás, cualquiera puede ver el catálogo mayorista y hacer pedidos sin crear cuenta (login opcional).</span>
+            </span>
+            <input type="checkbox" checked={config.wholesale.loginRequired} onChange={e => setConfig(c => ({ ...c, wholesale: { ...c.wholesale, loginRequired: e.target.checked } }))} className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-600"/>
+          </label>
           <Link href="/admin/personalizar-mayorista" className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-emerald-700">Diseño mayorista <ExternalLink size={14}/></Link>
         </section>
       </div>

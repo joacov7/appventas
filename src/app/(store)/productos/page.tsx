@@ -137,8 +137,11 @@ export default async function ProductosPage({ searchParams }: Props) {
     : (await getClienteSesion().catch(() => null)) ? "mayorista" : "minorista";
   const management = storeConfig.storefrontManagement;
   if (canal === "mayorista") {
-    const ses = await getClienteSesion();
-    if (!ses) { const { redirect } = await import("next/navigation"); redirect("/portal/login"); }
+    const loginRequired = management?.wholesale?.loginRequired !== false;
+    if (loginRequired) {
+      const ses = await getClienteSesion();
+      if (!ses) { const { redirect } = await import("next/navigation"); redirect("/portal/login"); }
+    }
     if (management?.wholesale?.enabled === false) return <main className="mx-auto max-w-xl px-6 py-20 text-center"><h1 className="text-2xl font-bold">Tienda mayorista no disponible</h1></main>;
   } else if (management?.retail?.enabled === false) {
     return <main className="mx-auto max-w-xl px-6 py-20 text-center"><h1 className="text-2xl font-bold">Tienda minorista no disponible</h1></main>;

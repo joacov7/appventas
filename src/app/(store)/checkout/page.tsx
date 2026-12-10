@@ -79,10 +79,14 @@ function CheckoutContent() {
     resolver: zodResolver(schema),
   });
 
-  // En modo mayorista, exigimos cuenta de cliente (logueado y aprobado).
+  // En modo mayorista puede exigirse cuenta (login) o ser opcional (pedido como invitado).
   const [clienteEmail, setClienteEmail] = useState<string | null | undefined>(undefined);
+  const [loginMayRequerido, setLoginMayRequerido] = useState(true);
   useEffect(() => {
     if (!modoMayorista) return;
+    fetch("/api/store-config").then(r => r.json()).then(d => {
+      setLoginMayRequerido(d?.storefrontManagement?.wholesale?.loginRequired !== false);
+    }).catch(() => {});
     fetch("/api/portal/me").then(r => r.json()).then(d => setClienteEmail(d.email ?? null)).catch(() => setClienteEmail(null));
   }, [modoMayorista]);
   useEffect(() => {
@@ -248,8 +252,8 @@ function CheckoutContent() {
     );
   }
 
-  // Modo mayorista sin sesión: pedimos ingresar/registrarse antes de pedir.
-  if (modoMayorista && clienteEmail === null) {
+  // Modo mayorista con login obligatorio y sin sesión: pedir ingresar/registrarse.
+  if (modoMayorista && loginMayRequerido && clienteEmail === null) {
     return (
       <div className="max-w-md mx-auto px-4 py-16 text-center space-y-4">
         <h1 className="text-2xl font-bold text-gray-900">Ingresá para hacer tu pedido</h1>
@@ -262,7 +266,7 @@ function CheckoutContent() {
       </div>
     );
   }
-  if (modoMayorista && clienteEmail === undefined) {
+  if (modoMayorista && loginMayRequerido && clienteEmail === undefined) {
     return <div className="max-w-md mx-auto px-4 py-16 text-center text-sm text-gray-400">Cargando…</div>;
   }
 

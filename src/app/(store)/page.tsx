@@ -68,7 +68,9 @@ export default async function HomePage() {
   const storeConfig = await loadStoreConfig();
   const { featuredProducts, categories, heroSlides } = await getHomeData(storeConfig.storefront);
   const management = storeConfig.storefrontManagement;
-  if (management?.primary === "mayorista" && management.wholesale?.enabled !== false) redirect("/portal/login");
+  if (management?.primary === "mayorista" && management.wholesale?.enabled !== false) {
+    redirect(management.wholesale?.loginRequired !== false ? "/portal/login" : "/productos?canal=mayorista");
+  }
   if (management?.retail?.enabled === false) {
     return <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center"><h1 className="text-2xl font-bold text-gray-900">Tienda minorista temporalmente no disponible</h1><p className="mt-2 text-sm text-gray-500">Estamos realizando tareas de mantenimiento. La tienda mayorista puede continuar operando.</p></main>;
   }

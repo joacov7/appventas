@@ -10,7 +10,12 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function GET(req: NextRequest, { params }: Params) {
   const canal = req.nextUrl.searchParams.get("canal") === "mayorista" ? "mayorista" : "minorista";
-  if (canal === "mayorista" && !(await getClienteSesion())) return NextResponse.json({ error: "Iniciá sesión como mayorista." }, { status: 401 });
+  if (canal === "mayorista" && !(await getClienteSesion())) {
+    await ensureSchema("config");
+    const mRows: any[] = await (prisma as any).$queryRawUnsafe("SELECT config FROM catalog_config WHERE tipo = $1", "storefront_management");
+    const loginRequired = mRows[0]?.config?.wholesale?.loginRequired !== false;
+    if (loginRequired) return NextResponse.json({ error: "Iniciá sesión como mayorista." }, { status: 401 });
+  }
   const { id } = await params;
   try {
     await ensureSchema("pricing");

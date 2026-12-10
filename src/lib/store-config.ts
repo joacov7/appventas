@@ -9,7 +9,7 @@ export interface StoreConfig {
   logoUrl?: string | null;
   storefront?: any;
   storefrontWholesale?: any;
-  storefrontManagement?: { retail: { enabled: boolean }; wholesale: { enabled: boolean }; primary: "minorista" | "mayorista" };
+  storefrontManagement?: { retail: { enabled: boolean }; wholesale: { enabled: boolean; loginRequired?: boolean }; primary: "minorista" | "mayorista" };
   [k: string]: any;
 }
 
@@ -25,7 +25,7 @@ export async function loadStoreConfig(): Promise<StoreConfig> {
     const c = rows[0]?.config ?? {};
     const storefront = designRows[0]?.config ?? null;
     const storefrontWholesale = wholesaleRows[0]?.config ?? null;
-    const storefrontManagement = managementRows[0]?.config ?? { retail: { enabled: true }, wholesale: { enabled: true }, primary: "minorista" };
+    const storefrontManagement = managementRows[0]?.config ?? { retail: { enabled: true }, wholesale: { enabled: true, loginRequired: true }, primary: "minorista" };
     return {
       storeName: c.storeName || "Regionales por Mayor",
       modoMayorista: c.modoMayorista === true,
@@ -37,6 +37,6 @@ export async function loadStoreConfig(): Promise<StoreConfig> {
       storefrontManagement,
     };
   } catch {
-    return { storeName: "Regionales por Mayor", modoMayorista: false, pedidoMinimo: 0, storefront: null, storefrontWholesale: null, storefrontManagement: { retail: { enabled: true }, wholesale: { enabled: true }, primary: "minorista" } };
+    return { storeName: "Regionales por Mayor", modoMayorista: false, pedidoMinimo: 0, storefront: null, storefrontWholesale: null, storefrontManagement: { retail: { enabled: true }, wholesale: { enabled: true, loginRequired: true }, primary: "minorista" } };
   }
 }

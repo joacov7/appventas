@@ -94,13 +94,21 @@ export async function POST(req: NextRequest) {
     let emailPedido = body.guestEmail ?? null;
     if (esMayorista) {
       const ses = await getClienteSesion();
-      if (!ses) {
+      if (ses) {
+        emailPedido = ses.email;
+      } else if (storeManagement.wholesale?.loginRequired !== false) {
         return NextResponse.json(
           { error: "Necesitás iniciar sesión como mayorista para hacer un pedido." },
           { status: 401 }
         );
+      } else {
+        // Login opcional: pedido mayorista como invitado, con email válido del formulario.
+        const email = String(emailPedido ?? "").trim().toLowerCase();
+        if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+          return NextResponse.json({ error: "Ingresá un email válido para tu pedido." }, { status: 400 });
+        }
+        emailPedido = email;
       }
-      emailPedido = ses.email;
     }
 
     // Una compra de invitado debe poder generar su credencial de pago.

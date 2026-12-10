@@ -13,7 +13,7 @@ import { MediaUpload } from "@/components/ui/MediaUpload";
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Product {
   id: number; nombre: string; slug: string; descripcion: string | null;
-  precio: number | null; sku: string | null; imagen: string | null;
+  precio: number | null; precioMayorista?: number | null; sku: string | null; imagen: string | null;
   imagenes?: string[]; categoria: string | null; stock: number | null;
   caracteristicas?: string[];
 }
@@ -129,7 +129,8 @@ function CoverPage({ cfg, tipo }: { cfg: CatalogConfig; tipo: "ar" | "usa" }) {
 function ProductCard({ p, cfg, tipo }: { p: Product; cfg: CatalogConfig; tipo: "ar" | "usa" }) {
   const esMayorista = cfg.tipoPrecio === "mayorista";
   const precioCustom = cfg.preciosCustom?.[p.id] ?? null;
-  const precioMayoristaCalc = p.precio ? p.precio * (1 - cfg.descuentoMayorista / 100) : null;
+  // Usa el precio mayorista REAL; si el producto no lo tiene cargado, cae al cálculo por % del catálogo.
+  const precioMayoristaCalc = p.precioMayorista != null ? p.precioMayorista : (p.precio ? p.precio * (1 - cfg.descuentoMayorista / 100) : null);
   const precioMayorista = precioCustom ?? precioMayoristaCalc;
   const precioMostrar = esMayorista ? precioMayorista : p.precio;
   const tieneCustom = precioCustom != null;
@@ -264,7 +265,7 @@ const PREMIUM_ICONS = [Leaf, Award, Shield, Scissors, Sparkles, Gem, Flame, Star
 function PremiumBlock({ p, cfg, tipo, densidad }: { p: Product; cfg: CatalogConfig; tipo: "ar" | "usa"; densidad: number }) {
   const esMayorista = cfg.tipoPrecio === "mayorista";
   const precioCustom = cfg.preciosCustom?.[p.id] ?? null;
-  const precioMayorista = precioCustom ?? (p.precio ? p.precio * (1 - cfg.descuentoMayorista / 100) : null);
+  const precioMayorista = precioCustom ?? (p.precioMayorista != null ? p.precioMayorista : (p.precio ? p.precio * (1 - cfg.descuentoMayorista / 100) : null));
   const precioMostrar = esMayorista ? precioMayorista : p.precio;
 
   const baseImgs = (p.imagenes && p.imagenes.length ? p.imagenes : (p.imagen ? [p.imagen] : []));
@@ -792,8 +793,12 @@ export default function CatalogosPage() {
         nombre: p.name ?? p.nombre ?? "",
         slug: p.slug ?? "",
         descripcion: p.description ?? p.descripcion ?? null,
-        precio: p.variants?.[0]?.price != null ? Number(p.variants[0].price)
+        // Precio minorista REAL (product_pricing); si no hay, cae al precio de la variante.
+        precio: p.precio_minorista != null ? Number(p.precio_minorista)
+          : p.variants?.[0]?.price != null ? Number(p.variants[0].price)
           : p.precio != null ? Number(p.precio) : null,
+        // Precio mayorista REAL (product_pricing); null si no está cargado.
+        precioMayorista: p.precio_mayorista != null ? Number(p.precio_mayorista) : null,
         sku: p.sku ?? null,
         imagen: p.imageUrls?.[0] ?? p.imageUrl ?? p.imagen ?? null,
         imagenes: Array.isArray(p.imageUrls) ? p.imageUrls : (p.imagen ? [p.imagen] : []),

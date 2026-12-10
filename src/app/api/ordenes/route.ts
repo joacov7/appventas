@@ -265,18 +265,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Descuento de primera compra (automático, configurable y activable). No se
-    // acumula con cupón ni referido, y solo aplica a clientes sin compras pagadas previas.
+    // Descuento de primera compra (automático, configurable y activable). Aplica en
+    // minorista y mayorista a clientes sin compras previas. No se acumula con cupón ni
+    // referido (en mayorista esos no existen); en mayorista SÍ se suma al descuento por
+    // escala. Nunca toca productos con oferta propia (se calcula sobre promoBase).
     let firstPurchaseDiscount = 0;
-    if (!esMayorista && !couponId && !validatedReferralCode) {
+    if (!couponId && !validatedReferralCode) {
       const pc = await loadPrimeraCompra();
       if (pc.enabled && pc.value > 0 && (!pc.minAmount || baseSubtotal >= pc.minAmount)) {
         const identifiers: any[] = [];
         if (session?.user?.id) identifiers.push({ userId: session.user.id });
         if (emailPedido) identifiers.push({ guestEmail: { equals: emailPedido, mode: "insensitive" } });
         if (identifiers.length) {
+          // Minorista: cuenta solo compras pagadas. Mayorista: un pedido es una
+          // solicitud sin pago, así que cuenta cualquier pedido no cancelado.
+          const estadosPrevios = esMayorista
+            ? ["PENDING", "PROCESSING", "SHIPPED", "DELIVERED"]
+            : ["PROCESSING", "SHIPPED", "DELIVERED"];
           const previas = await prisma.order.count({
-            where: { status: { in: ["PROCESSING", "SHIPPED", "DELIVERED"] }, OR: identifiers },
+            where: { status: { in: estadosPrevios as any }, OR: identifiers },
           });
           if (previas === 0) {
             firstPurchaseDiscount = pc.type === "PERCENT"

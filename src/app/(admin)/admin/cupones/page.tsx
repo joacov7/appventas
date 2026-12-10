@@ -131,7 +131,7 @@ export default function CuponesPage() {
             <div className="rounded-xl bg-emerald-50 p-2"><Gift size={20} className="text-emerald-600" /></div>
             <div>
               <h2 className="font-semibold text-gray-900">Descuento de primera compra</h2>
-              <p className="text-xs text-gray-500 mt-0.5 max-w-md">Se aplica automáticamente a clientes sin compras pagadas previas (solo tienda minorista). No se acumula con cupón ni referido.</p>
+              <p className="text-xs text-gray-500 mt-0.5 max-w-md">Se aplica automáticamente a clientes nuevos (sin compras previas), en minorista y mayorista. No se acumula con cupón ni referido; en mayorista se suma al descuento por escala. No toca productos con oferta propia.</p>
             </div>
           </div>
           <label className="inline-flex items-center gap-2 cursor-pointer shrink-0">

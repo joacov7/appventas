@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 export interface StoreFlags {
   modoMayorista: boolean;
   pedidoMinimo: number;
+  pedidoMinimoCantidad: number;
   storeName: string;
 }
 
@@ -21,17 +22,18 @@ function fetchFlags(): Promise<StoreFlags> {
         cache = {
           modoMayorista: d?.modoMayorista === true,
           pedidoMinimo: Number(d?.pedidoMinimo) || 0,
+          pedidoMinimoCantidad: Number(d?.pedidoMinimoCantidad) || 0,
           storeName: d?.storeName || "",
         };
         return cache;
       })
-      .catch(() => ({ modoMayorista: false, pedidoMinimo: 0, storeName: "" }));
+      .catch(() => ({ modoMayorista: false, pedidoMinimo: 0, pedidoMinimoCantidad: 0, storeName: "" }));
   }
   return promesa;
 }
 
 export function useStoreFlags(): StoreFlags {
-  const [flags, setFlags] = useState<StoreFlags>(cache ?? { modoMayorista: false, pedidoMinimo: 0, storeName: "" });
+  const [flags, setFlags] = useState<StoreFlags>(cache ?? { modoMayorista: false, pedidoMinimo: 0, pedidoMinimoCantidad: 0, storeName: "" });
   useEffect(() => {
     let vivo = true;
     // Pintamos rápido con el cache, pero SIEMPRE re-consultamos por si cambió

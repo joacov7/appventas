@@ -58,7 +58,7 @@ function CheckoutContent() {
   const [refDiscount, setRefDiscount] = useState(0);
   const [validatedRefCode, setValidatedRefCode] = useState<string | null>(null);
 
-  const { pedidoMinimo, modoMayorista: tiendaMayorista } = useStoreFlags();
+  const { pedidoMinimo, pedidoMinimoCantidad, modoMayorista: tiendaMayorista } = useStoreFlags();
   const canales = Array.from(new Set(items.map((item) => item.canal ?? "minorista")));
   // La tienda puede ser mayorista por configuración global (toda la tienda es
   // mayorista) o por el canal de los ítems (tienda dual). En cualquiera de los
@@ -126,6 +126,10 @@ function CheckoutContent() {
     if (items.length === 0) return;
     if (pedidoMinimo > 0 && subtotal < pedidoMinimo) {
       setError(`El pedido mínimo es ${formatPrice(pedidoMinimo)}. Agregá más productos.`);
+      return;
+    }
+    if (pedidoMinimoCantidad > 0 && cartQty < pedidoMinimoCantidad) {
+      setError(`El pedido mínimo es de ${pedidoMinimoCantidad} unidades. Agregá más productos.`);
       return;
     }
     setLoading(true); setError(null);
@@ -359,15 +363,20 @@ function CheckoutContent() {
             <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm">{error}</div>
           )}
 
-          {modoMayorista && pedidoMinimo > 0 && subtotal < pedidoMinimo && (
-            <div className="bg-amber-50 border border-amber-200 text-amber-700 rounded-xl px-4 py-3 text-sm">
-              Pedido mínimo: <b>{formatPrice(pedidoMinimo)}</b>. Te faltan {formatPrice(pedidoMinimo - subtotal)}.
+          {modoMayorista && ((pedidoMinimo > 0 && subtotal < pedidoMinimo) || (pedidoMinimoCantidad > 0 && cartQty < pedidoMinimoCantidad)) && (
+            <div className="bg-amber-50 border border-amber-200 text-amber-700 rounded-xl px-4 py-3 text-sm space-y-0.5">
+              {pedidoMinimo > 0 && subtotal < pedidoMinimo && (
+                <p>Pedido mínimo: <b>{formatPrice(pedidoMinimo)}</b>. Te faltan {formatPrice(pedidoMinimo - subtotal)}.</p>
+              )}
+              {pedidoMinimoCantidad > 0 && cartQty < pedidoMinimoCantidad && (
+                <p>Pedido mínimo: <b>{pedidoMinimoCantidad} unidades</b>. Te faltan {pedidoMinimoCantidad - cartQty}.</p>
+              )}
             </div>
           )}
           {modoMayorista && <Aclaraciones titulo="Antes de confirmar, tené en cuenta" compacto />}
 
           <Button type="submit" size="lg" className="w-full min-h-12" loading={loading}
-            disabled={modoMayorista && pedidoMinimo > 0 && subtotal < pedidoMinimo}>
+            disabled={modoMayorista && ((pedidoMinimo > 0 && subtotal < pedidoMinimo) || (pedidoMinimoCantidad > 0 && cartQty < pedidoMinimoCantidad))}>
             {modoMayorista ? "Enviar pedido" : "Pagar con Mercado Pago"}
           </Button>
 

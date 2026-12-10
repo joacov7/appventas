@@ -22,6 +22,7 @@ export default function ConfiguracionPage() {
   const [textoAlCostado, setTextoAlCostado] = useState("");
   const [modoMayorista, setModoMayorista] = useState(false);
   const [pedidoMinimo, setPedidoMinimo] = useState(0);
+  const [pedidoMinimoCantidad, setPedidoMinimoCantidad] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -41,6 +42,7 @@ export default function ConfiguracionPage() {
         setTextoAlCostado(data.textoAlCostado ?? "");
         setModoMayorista(data.modoMayorista === true);
         setPedidoMinimo(Number(data.pedidoMinimo) || 0);
+        setPedidoMinimoCantidad(Number(data.pedidoMinimoCantidad) || 0);
       })
       .finally(() => setLoading(false));
 
@@ -58,7 +60,7 @@ export default function ConfiguracionPage() {
     await fetch("/api/store-config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ logoUrl, logoAltura, storeName, textoAlCostado, modoMayorista, pedidoMinimo }),
+      body: JSON.stringify({ logoUrl, logoAltura, storeName, textoAlCostado, modoMayorista, pedidoMinimo, pedidoMinimoCantidad }),
     });
     setSaving(false);
     setSaved(true);
@@ -168,6 +170,17 @@ export default function ConfiguracionPage() {
                 className="w-full border rounded-xl pl-7 pr-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
             <p className="text-xs text-gray-400 mt-1">0 = sin mínimo. El cliente no puede enviar el pedido por debajo de este monto.</p>
+          </div>
+        )}
+        {modoMayorista && (
+          <div>
+            <label className="text-sm font-medium text-gray-700 block mb-1">Pedido mínimo (cantidad de unidades)</label>
+            <div className="w-40">
+              <input type="number" min={0} value={pedidoMinimoCantidad}
+                onChange={e => setPedidoMinimoCantidad(Number(e.target.value) || 0)}
+                className="w-full border rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <p className="text-xs text-gray-400 mt-1">0 = sin mínimo. Ej: 10 = el cliente debe llevar al menos 10 unidades en total. Se puede usar junto con el mínimo de monto.</p>
           </div>
         )}
         <button onClick={save} disabled={saving}

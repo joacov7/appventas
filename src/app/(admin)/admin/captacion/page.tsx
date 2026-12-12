@@ -9,7 +9,9 @@ type PerfilCaptacion = { id: string; nombre: string; descripcion?: string; activ
 
 type Prospecto = {
   id: number;
-  tipo_cliente?: "revendedor" | "corporativo" | null;
+  tipo_cliente?: "revendedor" | "corporativo" | "particular" | null;
+  segmento?: "comercio_revendedor" | "comprador_particular" | "emprendedor_reventa" | null;
+  origen?: string | null;
   nombre: string;
   rubro: string | null;
   direccion: string | null;
@@ -163,7 +165,8 @@ export default function CaptacionPage() {
     const params = new URLSearchParams({ limit: String(PAGINA), offset: String(offset) });
     if (estado) params.set("estado", estado);
     if (zonaVistaRef.current) params.set("zona", zonaVistaRef.current);
-    params.set("tipo_cliente", tipoCliente);
+    // Mostrar también consultas entrantes de particulares y emprendedores,
+    // aunque el selector de búsqueda OSM siga definiendo el rubro comercial.
     params.set("perfil_id", perfilId);
     const res = await fetch(`/api/captacion/prospectos?${params}`);
     if (res.ok) {
@@ -1072,7 +1075,7 @@ export default function CaptacionPage() {
                           </span>
                         )}
                         <span className="font-semibold text-gray-900 text-sm">{p.nombre}</span>
-                        {p.tipo_cliente && <span className="text-[10px] rounded-full px-2 py-0.5 bg-slate-100 text-slate-600">{p.tipo_cliente === "revendedor" ? "Revendedor" : "Corporativo"}</span>}
+                        {p.segmento ? <span className="text-[10px] rounded-full px-2 py-0.5 bg-violet-50 text-violet-700">{p.segmento === "comprador_particular" ? "Particular" : p.segmento === "emprendedor_reventa" ? "Emprendedor" : "Comercio / revendedor"}</span> : p.tipo_cliente && <span className="text-[10px] rounded-full px-2 py-0.5 bg-slate-100 text-slate-600">{p.tipo_cliente === "revendedor" ? "Revendedor" : p.tipo_cliente === "corporativo" ? "Corporativo" : "Particular"}</span>}
                         {p.rubro && <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">{p.rubro}</span>}
                         {p.provincia && <span className="text-xs text-gray-400">{p.provincia}</span>}
                       </div>
